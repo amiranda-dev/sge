@@ -1,0 +1,84 @@
+{% extends "livro/painel/base_painel.html" %}
+{% load static estatico %}
+{% block title %}{% if livro %}Editar livro{% else %}Cadastrar livro{% endif %}{% endblock %}
+{% block painel %}
+<h5 class="mb-3">{% if livro %}Editar “{{ livro.nome }}”{% else %}Cadastrar livro novo{% endif %}</h5>
+
+{% if sem_categorias %}
+<div class="alert alert-warning py-2">Ainda não há categorias. <a href="{% url 'painel_categorias' %}">Crie uma categoria</a> antes de cadastrar o livro.</div>
+{% endif %}
+{% if form.non_field_errors %}<div class="alert alert-danger py-2">{{ form.non_field_errors }}</div>{% endif %}
+{% if form.errors %}<div class="alert alert-danger py-2">Confira os campos marcados em vermelho.</div>{% endif %}
+
+<form method="post" enctype="multipart/form-data" class="card shadow-sm"><div class="card-body">
+  {% csrf_token %}
+
+  {# 1) ISBN: busca os dados do livro em APIs gratuitas e preenche o formulário #}
+  <div class="mb-3 p-3 rounded border" style="background:var(--ceti-verde-claro)" id="bloco-isbn"
+       data-url="{% url 'painel_buscar_isbn' %}">
+    <label class="form-label small fw-semibold" for="{{ form.isbn.id_for_label }}">{{ form.isbn.label }}</label>
+    <div class="input-group">
+      {{ form.isbn }}
+      <button type="button" class="btn btn-primary" id="btn-buscar-isbn">🔎 Buscar pelo ISBN</button>
+    </div>
+    <div class="form-text">{{ form.isbn.help_text }} Com leitor de código de barras USB, é só ler: a busca começa sozinha.</div>
+    <div id="status-isbn" class="small fw-semibold mt-1" role="status" aria-live="polite"></div>
+    {% for e in form.isbn.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+    <div id="capa-isbn" class="d-none mt-2 align-items-center gap-3">
+      <img alt="Capa encontrada pelo ISBN" class="rounded border bg-white" style="height:110px">
+      <div class="form-check">
+        {{ form.usar_capa_isbn }}
+        <label class="form-check-label small" for="{{ form.usar_capa_isbn.id_for_label }}">{{ form.usar_capa_isbn.label }}</label>
+        <div class="form-text">A capa é baixada quando você salvar. Se enviar uma foto abaixo, a foto tem preferência.</div>
+      </div>
+    </div>
+  </div>
+
+  {# 2) Etiqueta RFID: campo + botão que lê pela leitora (MQTT) #}
+  <div class="mb-3 p-3 rounded border" style="background:var(--ceti-mostarda-claro)">
+    <label class="form-label small fw-semibold" for="{{ form.idtag.id_for_label }}">{{ form.idtag.label }}</label>
+    <div class="input-group">
+      {{ form.idtag }}
+      <button type="button" class="btn btn-warning" id="btn-ler-etiqueta"
+              data-broker="{{ MQTT_BROKER_WS_URL }}" data-topic="{{ MQTT_TOPIC }}" data-alvo="{{ form.idtag.id_for_label }}">📶 Ler etiqueta</button>
+    </div>
+    <div class="form-text">{{ form.idtag.help_text }}</div>
+    <div id="status-etiqueta" class="small fw-semibold mt-1" role="status" aria-live="polite"></div>
+    {% for e in form.idtag.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+  </div>
+
+  <div class="row">
+    <div class="col-md-8">{% include "livro/painel/_campo.html" with campo=form.nome %}</div>
+    <div class="col-md-4">{% include "livro/painel/_campo.html" with campo=form.categoria %}</div>
+    <div class="col-md-6">{% include "livro/painel/_campo.html" with campo=form.autor %}</div>
+    <div class="col-md-6">{% include "livro/painel/_campo.html" with campo=form.co_autor %}</div>
+    <div class="col-md-6">{% include "livro/painel/_campo.html" with campo=form.editora %}</div>
+    <div class="col-md-6">{% include "livro/painel/_campo.html" with campo=form.data_publicacao %}</div>
+    <div class="col-md-4">{% include "livro/painel/_campo.html" with campo=form.edicao %}</div>
+    <div class="col-md-4">{% include "livro/painel/_campo.html" with campo=form.numero_paginas %}</div>
+    <div class="col-md-4">{% include "livro/painel/_campo.html" with campo=form.idioma %}</div>
+    <div class="col-12">{% include "livro/painel/_campo.html" with campo=form.descricao %}</div>
+    <div class="col-12">
+      {% if livro.img %}<img src="{{ livro.img.url }}" alt="Capa atual" class="mb-2 rounded border" style="height:120px">{% endif %}
+      {% include "livro/painel/_campo.html" with campo=form.img %}
+    </div>
+  </div>
+
+  <div class="d-flex flex-wrap gap-2">
+    <button class="btn btn-success" type="submit">Salvar</button>
+    {% if not livro %}<button class="btn btn-outline-success" type="submit" name="salvar_e_novo">Salvar e cadastrar outro</button>{% endif %}
+    <a class="btn btn-outline-secondary" href="{% url 'painel_livros' %}">Cancelar</a>
+  </div>
+</div></form>
+{% endblock %}
+{% block scripts %}
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script src="{% static_v 'livro/ler_etiqueta.js' %}"></script>
+<script src="{% static_v 'livro/isbn.js' %}"></script>
+<script>
+  // Deixa os campos com o visual do Bootstrap.
+  document.querySelectorAll("form input:not([type=checkbox]):not([type=file]):not([type=hidden]), form textarea").forEach(e => e.classList.add("form-control"));
+  document.querySelectorAll("form input[type=file]").forEach(e => e.classList.add("form-control"));
+  document.querySelectorAll("form select").forEach(e => e.classList.add("form-select"));
+</script>
+{% endblock %}

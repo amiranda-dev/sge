@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Meus Empréstimos{% endblock %}
+{% block content %}
+<h4 class="mb-3 titulo-pagina">Meus empréstimos</h4>
+<ul class="nav nav-pills mb-3">
+  <li class="nav-item"><button class="nav-link active btn-sm" data-bs-toggle="pill" data-bs-target="#atuais" type="button">Atuais</button></li>
+  <li class="nav-item"><button class="nav-link btn-sm" data-bs-toggle="pill" data-bs-target="#finalizados" type="button">Finalizados</button></li>
+  <li class="nav-item"><button class="nav-link btn-sm" data-bs-toggle="pill" data-bs-target="#avaliacao" type="button">Avaliação</button></li>
+</ul>
+<div class="tab-content">
+  <div class="tab-pane fade show active" id="atuais">
+    <h6 class="text-center text-muted mb-3">Empréstimos Atuais</h6>
+    {% for e in atuais %}
+      <div class="card mb-2 text-center"><div class="card-body">
+        <h6>{{ e.livro.nome }}</h6>
+        <p class="small mb-1">Data empréstimo: {{ e.data_emprestimo|date:"j \d\e F \d\e Y à\s H:i" }}</p>
+        <p class="small mb-1">Devolver até: <strong class="{% if e.atrasado %}text-danger{% endif %}">{{ e.data_prevista|date:"l, d/m/Y" }}</strong>{% if e.atrasado %} <span class="badge text-bg-danger">Atrasado</span>{% endif %}</p>
+        <p class="small text-muted mb-2">Renovações: {{ e.renovacoes }} de {{ e.MAX_RENOVACOES }}</p>
+        <div class="d-flex flex-wrap justify-content-center gap-2">
+          <a class="btn btn-outline-primary btn-sm" href="{% url 'detalhe' e.livro.pk %}">Ver livro</a>
+          {% with motivo=e.motivo_nao_renova %}
+          {% if motivo %}
+            <button class="btn btn-warning btn-sm" type="button" disabled title="{{ motivo }}">↻ Renovar</button>
+          {% else %}
+            <form method="post" action="{% url 'renovar' e.pk %}"
+                  onsubmit="return confirm('Renovar “{{ e.livro.nome|escapejs }}” por mais {{ PRAZO_EMPRESTIMO_DIAS }} dias?');">
+              {% csrf_token %}
+              <button class="btn btn-warning btn-sm" type="submit">↻ Renovar por mais {{ PRAZO_EMPRESTIMO_DIAS }} dias</button>
+            </form>
+          {% endif %}
+          {% endwith %}
+        </div>
+        {% with motivo=e.motivo_nao_renova %}{% if motivo %}<p class="small text-muted mt-2 mb-0">{{ motivo }}</p>{% endif %}{% endwith %}
+      </div></div>
+    {% empty %}<p class="text-center text-muted">Você não tem livros emprestados.</p>{% endfor %}
+  </div>
+
+  <div class="tab-pane fade" id="finalizados">
+    <h6 class="text-center text-muted mb-3">Empréstimos Finalizados</h6>
+    {% for e in finalizados %}
+      <div class="card mb-2 text-center"><div class="card-body">
+        <h6>{{ e.livro.nome }}</h6>
+        <p class="small mb-1">Data empréstimo: {{ e.data_emprestimo|date:"j \d\e F \d\e Y à\s H:i" }}</p>
+        <p class="small mb-2">Data devolução: {{ e.data_devolucao|date:"j \d\e F \d\e Y à\s H:i" }}</p>
+        <a class="btn btn-outline-primary btn-sm" href="{% url 'detalhe' e.livro.pk %}">Ver livro</a>
+        <div class="estrelas mt-1">{% if e.avaliacao %}{% for i in "12345" %}{% if forloop.counter <= e.avaliacao %}★{% else %}☆{% endif %}{% endfor %}{% endif %}</div>
+      </div></div>
+    {% empty %}<p class="text-center text-muted">Nenhum empréstimo finalizado.</p>{% endfor %}
+  </div>
+
+  <div class="tab-pane fade" id="avaliacao">
+    <h6 class="text-center text-muted mb-3">Avalie os livros que você já devolveu</h6>
+    {% for e in finalizados %}
+      <form class="card mb-2" method="post" action="{% url 'avaliar' e.pk %}">{% csrf_token %}
+        <div class="card-body d-flex flex-wrap align-items-center justify-content-between gap-2">
+          <span>{{ e.livro.nome }}</span>
+          <span class="d-flex gap-2">
+            <select class="form-select form-select-sm" name="avaliacao" aria-label="Nota">
+              {% for n in "54321" %}<option value="{{ n }}" {% if e.avaliacao|stringformat:"s" == n %}selected{% endif %}>{{ n }} ★</option>{% endfor %}
+            </select>
+            <button class="btn btn-primary btn-sm text-nowrap" type="submit">{% if e.avaliacao %}Refazer avaliação{% else %}Avaliar{% endif %}</button>
+          </span>
+        </div>
+      </form>
+    {% empty %}<p class="text-center text-muted">Você ainda não devolveu nenhum livro.</p>{% endfor %}
+  </div>
+</div>
+{% endblock %}

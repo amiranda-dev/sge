@@ -1,0 +1,675 @@
+import json
+from datetime import timedelta
+from io import StringIO
+from unittest import mock
+
+from django.contrib.auth.models import Group
+from django.core import mail
+from django.core.management import call_command
+from django.test import TestCase
+from django.urls import reverse
+from django.utils import timezone
+
+from usuarios.models import Usuario
+
+from .models import Categoria, Emprestimo, Livro
+from .prazos import calcular_prazo, fim_do_dia
+
+
+def operar(client, **dados):
+    return client.post(reverse("api_balcao"), json.dumps(dados), content_type="application/json")
+
+
+class BaseTestCase(TestCase):
+    def setUp(self):
+        self.cat = Categoria.objects.create(nome="Python")
+        self.livro = Livro.objects.create(nome="Python 3", autor="Eric Matthes", categoria=self.cat, idtag="5687ebc2")
+        self.sem_tag = Livro.objects.create(nome="Django", autor="Jake", categoria=self.cat)
+        self.aluno = Usuario.objects.create_user("aluno@ceti.br", "Senha#12345", nome="Aluno Teste")
+        self.bib = Usuario.objects.create_user("bib@ceti.br", "Senha#12345", nome="Bibliotecária", is_staff=True)
+        self.bib.groups.add(Group.objects.get(name="Bibliotecário"))
+
+    def entrar(self, email):
+        self.assertTrue(self.client.login(email=email, password="Senha#12345"))
+
+
+class CadastroTests(BaseTestCase):
+    def test_cadastro_envia_email_e_criptografa_senha(self):
+        mail.outbox.clear()
+        r = self.client.post(reverse("cadastro"), {"nome": "Ana", "email": "ana@ceti.br", "senha": "Segura#98765", "matricula": "2024001", "serie": "2", "turma": "b"})
+        self.assertRedirects(r, reverse("login"))
+        u = Usuario.objects.get(email="ana@ceti.br")
+        self.assertNotEqual(u.password, "Segura#98765")
+        self.assertTrue(u.check_password("Segura#98765"))
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["ana@ceti.br"])
+        self.assertIn("Cadastro realizado", mail.outbox[0].subject)
+
+    def test_cadastro_nao_quebra_se_o_email_falhar(self):
+        with mock.patch("livro.emails.send_mail", side_effect=OSError("smtp fora do ar")):
+            r = self.client.post(reverse("cadastro"), {"nome": "Bia", "email": "bia@ceti.br", "senha": "Segura#98765", "matricula": "2024002", "serie": "2", "turma": "b"})
+        self.assertRedirects(r, reverse("login"))
+        self.assertTrue(Usuario.objects.filter(email="bia@ceti.br").exists())
+
+    def test_email_com_maiuscula_consegue_entrar_e_nao_duplica(self):
+        dados = {"nome": "Caio", "email": "Caio.Silva@Gmail.com", "senha": "Segura#98765",
+                 "matricula": "2024003", "serie": "1", "turma": "a"}
+        self.assertRedirects(self.client.post(reverse("cadastro"), dados), reverse("login"))
+        self.assertTrue(Usuario.objects.filter(email="caio.silva@gmail.com").exists())
+        r = self.client.post(reverse("login"), {"email": "CAIO.SILVA@gmail.com", "senha": "Segura#98765"})
+        self.assertRedirects(r, reverse("home"))
+        self.client.post(reverse("sair"))
+        r = self.client.post(reverse("cadastro"), dict(dados, email="caio.silva@GMAIL.com", matricula="2024004"))
+        self.assertContains(r, "Este e-mail já está cadastrado.")
+
+    def test_conta_antiga_com_maiuscula_no_email_entra(self):
+        Usuario.objects.create_user("Antigo@ceti.br", "Senha#12345", nome="Antigo")
+        r = self.client.post(reverse("login"), {"email": "antigo@ceti.br", "senha": "Senha#12345"})
+        self.assertRedirects(r, reverse("home"))
+
+    def test_senha_parecida_com_o_email_e_recusada(self):
+        r = self.client.post(reverse("cadastro"), {"nome": "Joaquim Pereira", "email": "joaquimpereira@ceti.br",
+                                                   "senha": "joaquimpereira", "matricula": "2024005",
+                                                   "serie": "1", "turma": "a"})
+        self.assertFalse(Usuario.objects.filter(email="joaquimpereira@ceti.br").exists())
+        self.assertContains(r, "parecida")
+
+    def test_bibliotecario_sem_staff_nao_aparece_como_aluno(self):
+        outro = Usuario.objects.create_user("aux@ceti.br", "Senha#12345", nome="Auxiliar Biblioteca")
+        outro.groups.add(Group.objects.get(name="Bibliotecário"))
+        self.entrar("bib@ceti.br")
+        self.assertNotContains(self.client.get(reverse("balcao")), "Auxiliar Biblioteca")
+        r = operar(self.client, acao="emprestimo", usuario_id=outro.pk, livro_id=Livro.objects.first().pk)
+        self.assertEqual(r.status_code, 400)
+
+    def test_login_e_acesso_protegido(self):
+        self.assertEqual(self.client.get(reverse("home")).status_code, 302)
+        r = self.client.post(reverse("login"), {"email": "aluno@ceti.br", "senha": "Senha#12345"})
+        self.assertRedirects(r, reverse("home"))
+        self.assertContains(self.client.get(reverse("home")), "Python 3")
+
+
+class BalcaoTests(BaseTestCase):
+    def test_emprestimo_por_etiqueta_grava_prazo_e_envia_email(self):
+        self.entrar("bib@ceti.br")
+        mail.outbox.clear()
+        r = operar(self.client, acao="emprestimo", usuario_id=self.aluno.pk, uid_livro="56:87:EB:C2")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.livro.refresh_from_db()
+        self.assertTrue(self.livro.emprestado)
+        self.assertEqual(self.livro.usuario, self.aluno)
+        emp = Emprestimo.objects.get()
+        self.assertEqual(emp.registrado_por, self.bib)
+        # 7 dias, ajustado para dia útil, valendo até o fim do dia
+        prazo = timezone.localtime(emp.data_prevista)
+        self.assertEqual(emp.data_prevista, calcular_prazo(emp.data_emprestimo))
+        self.assertGreaterEqual((prazo.date() - timezone.localtime(emp.data_emprestimo).date()).days, 7)
+        self.assertLess(prazo.weekday(), 5)
+        self.assertEqual((prazo.hour, prazo.minute), (23, 59))
+        self.assertEqual(len(mail.outbox), 1)
+        corpo = mail.outbox[0].body
+        self.assertEqual(mail.outbox[0].to, ["aluno@ceti.br"])
+        self.assertIn("Python 3", corpo)
+        self.assertIn(timezone.localtime(emp.data_prevista).strftime("%d/%m/%Y"), corpo)
+
+    def test_emprestimo_pela_lista_sem_etiqueta(self):
+        self.entrar("bib@ceti.br")
+        r = operar(self.client, acao="emprestimo", usuario_id=self.aluno.pk, livro_id=self.sem_tag.pk)
+        self.assertEqual(r.status_code, 200, r.content)
+        self.sem_tag.refresh_from_db()
+        self.assertTrue(self.sem_tag.emprestado)
+
+    def test_email_falho_nao_desfaz_emprestimo_e_avisa(self):
+        self.entrar("bib@ceti.br")
+        with mock.patch("livro.emails.send_mail", side_effect=OSError("x")):
+            r = operar(self.client, acao="emprestimo", usuario_id=self.aluno.pk, livro_id=self.livro.pk)
+        self.assertEqual(r.status_code, 200)
+        self.assertIn("e-mail", r.json()["aviso"])
+        self.assertEqual(Emprestimo.objects.count(), 1)
+
+    def test_nao_empresta_livro_ja_emprestado(self):
+        self.entrar("bib@ceti.br")
+        operar(self.client, acao="emprestimo", usuario_id=self.aluno.pk, livro_id=self.livro.pk)
+        r = operar(self.client, acao="emprestimo", usuario_id=self.aluno.pk, livro_id=self.livro.pk)
+        self.assertEqual(r.status_code, 409)
+        self.assertEqual(Emprestimo.objects.count(), 1)
+
+    def test_devolucao_por_etiqueta(self):
+        self.entrar("bib@ceti.br")
+        operar(self.client, acao="emprestimo", usuario_id=self.aluno.pk, livro_id=self.livro.pk)
+        r = operar(self.client, acao="devolucao", uid_livro="5687ebc2")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.livro.refresh_from_db()
+        self.assertFalse(self.livro.emprestado)
+        self.assertIsNone(self.livro.usuario)
+        self.assertIsNotNone(Emprestimo.objects.get().data_devolucao)
+        # devolver de novo não funciona
+        self.assertEqual(operar(self.client, acao="devolucao", uid_livro="5687ebc2").status_code, 409)
+
+    def test_erros_de_entrada(self):
+        self.entrar("bib@ceti.br")
+        self.assertEqual(operar(self.client, acao="emprestimo", livro_id=self.livro.pk).status_code, 400)  # sem aluno
+        self.assertEqual(operar(self.client, acao="emprestimo", usuario_id=self.aluno.pk, uid_livro="aabbccdd").status_code, 404)
+        self.assertEqual(operar(self.client, acao="emprestimo", usuario_id=self.aluno.pk, uid_livro="zzz").status_code, 400)
+        self.assertEqual(operar(self.client, acao="emprestimo", usuario_id=self.aluno.pk).status_code, 400)
+        self.assertEqual(operar(self.client, acao="emprestimo", usuario_id=self.aluno.pk, livro_id="abc").status_code, 400)  # id não numérico
+        self.assertEqual(operar(self.client, acao="emprestimo", usuario_id=self.aluno.pk, livro_id=999999).status_code, 404)
+        self.assertEqual(operar(self.client, acao="outra").status_code, 400)
+        # não empresta para outro bibliotecário nem usuário inexistente
+        self.assertEqual(operar(self.client, acao="emprestimo", usuario_id=self.bib.pk, livro_id=self.livro.pk).status_code, 400)
+        self.assertEqual(Emprestimo.objects.count(), 0)
+
+    def test_aluno_nao_acessa_balcao_nem_api(self):
+        self.entrar("aluno@ceti.br")
+        r = operar(self.client, acao="emprestimo", usuario_id=self.aluno.pk, livro_id=self.livro.pk)
+        self.assertEqual(r.status_code, 403)
+        self.assertRedirects(self.client.get(reverse("balcao")), reverse("home"))
+        self.assertNotContains(self.client.get(reverse("home")), "Balcão")
+        self.assertEqual(Emprestimo.objects.count(), 0)
+
+    def test_visitante_e_metodo_get(self):
+        self.assertEqual(operar(self.client, acao="devolucao").status_code, 302)
+        self.entrar("bib@ceti.br")
+        self.assertEqual(self.client.get(reverse("api_balcao")).status_code, 405)
+        r = self.client.get(reverse("balcao"))
+        self.assertContains(r, "Balcão do bibliotecário")
+        self.assertContains(r, "Aluno Teste")
+        self.assertNotContains(r, "Bibliotecária —")  # staff não aparece na lista de alunos
+        self.assertContains(self.client.get(reverse("home")), "Balcão (empréstimo e devolução)")
+
+
+class LembretesTests(BaseTestCase):
+    def novo_emprestimo(self, dias_para_prazo):
+        agora = timezone.now()
+        return Emprestimo.objects.create(
+            livro=self.livro, usuario=self.aluno,
+            data_emprestimo=agora - timedelta(days=7 - dias_para_prazo),
+            data_prevista=fim_do_dia(timezone.localdate() + timedelta(days=dias_para_prazo)),
+        )
+
+    def rodar(self):
+        mail.outbox.clear()
+        out = StringIO()
+        call_command("enviar_lembretes", stdout=out)
+        return out.getvalue()
+
+    def test_lembrete_um_dia_antes_e_so_uma_vez(self):
+        emp = self.novo_emprestimo(dias_para_prazo=1)
+        self.rodar()
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("devolução amanhã", mail.outbox[0].subject)
+        emp.refresh_from_db()
+        self.assertTrue(emp.lembrete_enviado)
+        self.rodar()
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_sem_lembrete_quando_falta_muito(self):
+        self.novo_emprestimo(dias_para_prazo=5)
+        self.rodar()
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_aviso_de_atraso_e_so_uma_vez(self):
+        emp = self.novo_emprestimo(dias_para_prazo=-2)
+        self.assertTrue(emp.atrasado)
+        self.rodar()
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("atraso", mail.outbox[0].subject)
+        self.rodar()
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_devolvido_nao_recebe_aviso_e_email_falho_tenta_de_novo(self):
+        emp = self.novo_emprestimo(dias_para_prazo=-2)
+        with mock.patch("livro.emails.send_mail", side_effect=OSError("x")):
+            self.rodar()
+        emp.refresh_from_db()
+        self.assertFalse(emp.atraso_enviado)  # falhou, então tenta no dia seguinte
+        self.rodar()
+        self.assertEqual(len(mail.outbox), 1)
+        emp.data_devolucao = timezone.now()
+        emp.atraso_enviado = False
+        emp.save()
+        self.rodar()
+        self.assertEqual(len(mail.outbox), 0)
+
+
+class TelasTests(BaseTestCase):
+    def test_telas_do_aluno_e_avaliacao(self):
+        self.entrar("aluno@ceti.br")
+        emp = Emprestimo.objects.create(livro=self.livro, usuario=self.aluno)
+        for nome, args in [("home", []), ("detalhe", [self.livro.pk]), ("emprestimos", [])]:
+            self.assertEqual(self.client.get(reverse(nome, args=args)).status_code, 200, nome)
+        self.assertContains(self.client.get(reverse("emprestimos")), "Devolver até")
+        # só avalia depois de devolver
+        self.client.post(reverse("avaliar", args=[emp.pk]), {"avaliacao": "5"})
+        emp.refresh_from_db()
+        self.assertIsNone(emp.avaliacao)
+        emp.data_devolucao = timezone.now()
+        emp.save()
+        self.client.post(reverse("avaliar", args=[emp.pk]), {"avaliacao": "4"})
+        emp.refresh_from_db()
+        self.assertEqual(emp.avaliacao, 4)
+
+    def test_aluno_nao_avalia_emprestimo_de_outro(self):
+        outro = Usuario.objects.create_user("o@ceti.br", "Senha#12345", nome="Outro")
+        emp = Emprestimo.objects.create(livro=self.livro, usuario=outro, data_devolucao=timezone.now())
+        self.entrar("aluno@ceti.br")
+        self.assertEqual(self.client.post(reverse("avaliar", args=[emp.pk]), {"avaliacao": "5"}).status_code, 404)
+
+    def test_grupo_bibliotecario_e_admin(self):
+        codigos = set(Group.objects.get(name="Bibliotecário").permissions.values_list("codename", flat=True))
+        self.assertTrue({"add_livro", "add_emprestimo", "delete_usuario"} <= codigos)
+        self.entrar("aluno@ceti.br")
+        self.assertEqual(self.client.get("/admin/").status_code, 302)
+        self.client.logout()
+        self.entrar("bib@ceti.br")
+        self.assertEqual(self.client.get("/admin/").status_code, 200)
+        self.assertEqual(self.client.get("/admin/livro/livro/").status_code, 200)
+        self.assertEqual(self.client.get("/admin/livro/emprestimo/").status_code, 200)
+
+
+class PainelTests(BaseTestCase):
+    def dados_livro(self, **extra):
+        dados = {"nome": "Dom Casmurro", "autor": "Machado de Assis", "categoria": self.cat.pk,
+                 "data_publicacao": "1899-01-01", "edicao": "1", "idioma": "PT-BR", "idtag": ""}
+        dados.update(extra)
+        return dados
+
+    def test_aluno_nao_entra_no_painel(self):
+        self.entrar("aluno@ceti.br")
+        for nome in ["painel", "painel_livros", "painel_livro_novo", "painel_categorias"]:
+            self.assertRedirects(self.client.get(reverse(nome)), reverse("home"), msg_prefix=nome)
+        self.assertNotContains(self.client.get(reverse("home")), "Painel do bibliotecário")
+
+    def test_telas_do_painel_abrem_para_o_bibliotecario(self):
+        self.entrar("bib@ceti.br")
+        for nome, args in [("painel", []), ("painel_livros", []), ("painel_livro_novo", []),
+                           ("painel_livro_editar", [self.livro.pk]), ("painel_categorias", []),
+                           ("painel_categoria_editar", [self.cat.pk])]:
+            self.assertEqual(self.client.get(reverse(nome, args=args)).status_code, 200, nome)
+        home = self.client.get(reverse("home"))
+        self.assertContains(home, reverse("painel"))
+        self.assertNotContains(home, "Administração (técnico)")  # /admin só para o técnico
+
+    def test_cadastrar_livro_normaliza_etiqueta(self):
+        self.entrar("bib@ceti.br")
+        r = self.client.post(reverse("painel_livro_novo"), self.dados_livro(idtag="04:A1:B2:C3:D4:E5:F6"))
+        self.assertRedirects(r, reverse("painel_livros"))
+        self.assertEqual(Livro.objects.get(nome="Dom Casmurro").idtag, "04a1b2c3d4e5f6")
+
+    def test_etiqueta_repetida_ou_invalida_e_recusada(self):
+        self.entrar("bib@ceti.br")
+        r = self.client.post(reverse("painel_livro_novo"), self.dados_livro(idtag="5687EBC2"))
+        self.assertContains(r, "já está cadastrada no livro")
+        r = self.client.post(reverse("painel_livro_novo"), self.dados_livro(idtag="xyz!"))
+        self.assertContains(r, "Etiqueta inválida")
+        self.assertFalse(Livro.objects.filter(nome="Dom Casmurro").exists())
+
+    def test_editar_livro_mantem_a_propria_etiqueta(self):
+        self.entrar("bib@ceti.br")
+        r = self.client.post(reverse("painel_livro_editar", args=[self.livro.pk]),
+                             self.dados_livro(nome="Python 3 (2ª ed.)", idtag="5687ebc2"))
+        self.assertRedirects(r, reverse("painel_livros"))
+        self.livro.refresh_from_db()
+        self.assertEqual(self.livro.nome, "Python 3 (2ª ed.)")
+
+    def test_busca_e_filtro_de_livros(self):
+        self.entrar("bib@ceti.br")
+        r = self.client.get(reverse("painel_livros"), {"q": "matthes"})
+        self.assertContains(r, "Python 3")
+        self.assertNotContains(r, ">Django<")
+        r = self.client.get(reverse("painel_livros"), {"situacao": "sem_etiqueta"})
+        self.assertContains(r, ">Django<")
+        self.assertNotContains(r, "Python 3")
+
+    def test_excluir_livro_protege_historico(self):
+        self.entrar("bib@ceti.br")
+        Emprestimo.objects.create(livro=self.livro, usuario=self.aluno, data_devolucao=timezone.now())
+        self.client.post(reverse("painel_livro_excluir", args=[self.livro.pk]))
+        self.assertTrue(Livro.objects.filter(pk=self.livro.pk).exists())
+        self.client.post(reverse("painel_livro_excluir", args=[self.sem_tag.pk]))
+        self.assertFalse(Livro.objects.filter(pk=self.sem_tag.pk).exists())
+
+    def test_categorias(self):
+        self.entrar("bib@ceti.br")
+        self.client.post(reverse("painel_categorias"), {"nome": "  Romance  "})
+        romance = Categoria.objects.get(nome="Romance")
+        r = self.client.post(reverse("painel_categorias"), {"nome": "python"})
+        self.assertContains(r, "Já existe uma categoria")
+        # categoria com livros não pode ser excluída
+        self.client.post(reverse("painel_categoria_excluir", args=[self.cat.pk]))
+        self.assertTrue(Categoria.objects.filter(pk=self.cat.pk).exists())
+        self.client.post(reverse("painel_categoria_editar", args=[romance.pk]), {"nome": "Romances"})
+        romance.refresh_from_db()
+        self.assertEqual(romance.nome, "Romances")
+        self.client.post(reverse("painel_categoria_excluir", args=[romance.pk]))
+        self.assertFalse(Categoria.objects.filter(pk=romance.pk).exists())
+
+
+class SiteDoAlunoTests(BaseTestCase):
+    def test_aside_de_categorias_filtra_os_livros(self):
+        outra = Categoria.objects.create(nome="Romance")
+        Livro.objects.create(nome="Dom Casmurro", autor="Machado", categoria=outra)
+        Categoria.objects.create(nome="Vazia")  # sem livros: não aparece no aside
+        self.entrar("aluno@ceti.br")
+        r = self.client.get(reverse("home"))
+        self.assertContains(r, "Romance")
+        self.assertNotContains(r, "Vazia")
+        self.assertContains(r, "Dom Casmurro")
+        self.assertContains(r, "Python 3")
+        r = self.client.get(reverse("home"), {"categoria": outra.pk})
+        self.assertContains(r, "Dom Casmurro")
+        self.assertNotContains(r, "Python 3")
+        # categoria inexistente ou inválida mostra todos
+        self.assertContains(self.client.get(reverse("home"), {"categoria": "abc"}), "Python 3")
+
+    def test_nome_do_site_para_aluno_e_bibliotecario(self):
+        self.entrar("aluno@ceti.br")
+        r = self.client.get(reverse("home"))
+        self.assertContains(r, "Biblioteca Virtual CETI Didácio Silva")
+        self.assertNotContains(r, "Sistema de Gerenciamento de Bibliotecas")
+        self.client.logout()
+        self.assertContains(self.client.get(reverse("login")), "Biblioteca Virtual CETI Didácio Silva")
+        self.entrar("bib@ceti.br")
+        r = self.client.get(reverse("home"))
+        self.assertContains(r, "Sistema de Gerenciamento de Bibliotecas - SGE")
+        self.assertNotContains(r, "Biblioteca Virtual")
+
+
+class RedirecionamentoTests(BaseTestCase):
+    def test_bibliotecario_entra_direto_no_painel(self):
+        r = self.client.post(reverse("login"), {"email": "bib@ceti.br", "senha": "Senha#12345"})
+        self.assertRedirects(r, reverse("painel"))
+        # já logado, abrir a tela de login também leva ao painel
+        self.assertRedirects(self.client.get(reverse("login")), reverse("painel"))
+
+    def test_aluno_continua_indo_para_o_acervo(self):
+        r = self.client.post(reverse("login"), {"email": "aluno@ceti.br", "senha": "Senha#12345"})
+        self.assertRedirects(r, reverse("home"))
+
+    def test_next_externo_e_ignorado(self):
+        r = self.client.post(reverse("login") + "?next=https://site-malicioso.com/",
+                             {"email": "aluno@ceti.br", "senha": "Senha#12345"})
+        self.assertRedirects(r, reverse("home"))
+        self.client.logout()
+        r = self.client.post(reverse("login") + "?next=" + reverse("emprestimos"),
+                             {"email": "aluno@ceti.br", "senha": "Senha#12345"})
+        self.assertRedirects(r, reverse("emprestimos"))
+
+    def test_mensagem_do_balcao_aparece_no_painel(self):
+        self.entrar("bib@ceti.br")
+        r = operar(self.client, acao="emprestimo", usuario_id=self.aluno.pk, uid_livro="5687ebc2")
+        self.assertTrue(r.json()["ok"])
+        self.assertContains(self.client.get(reverse("painel")), "emprestado a Aluno Teste")
+        self.assertContains(self.client.get(reverse("balcao")), reverse("painel"))
+        self.assertContains(self.client.get(reverse("balcao")), "livro/balcao.js?v=")  # evita cache antigo
+
+
+class ConferenciaLivroTests(BaseTestCase):
+    """Etiqueta lida × livro escolhido na lista (o caso “escolhi Nossa Senhora, li Glórias de Maria”)."""
+
+    def setUp(self):
+        super().setUp()
+        self.outro = Livro.objects.create(nome="Nossa Senhora", autor="Nelson", categoria=self.cat, idtag="aabbccdd")
+        self.entrar("bib@ceti.br")
+
+    def test_emprestimo_com_livro_errado_nao_registra(self):
+        mail.outbox.clear()
+        r = operar(self.client, acao="emprestimo", usuario_id=self.aluno.pk,
+                   livro_id=self.outro.pk, uid_livro="5687ebc2")  # escolheu “Nossa Senhora”, leu “Python 3”
+        self.assertEqual(r.status_code, 409)
+        self.assertIn("Livro errado", r.json()["erro"])
+        self.assertIn("Python 3", r.json()["erro"])
+        self.assertIn("Nossa Senhora", r.json()["erro"])
+        self.assertFalse(Emprestimo.objects.exists())
+        self.livro.refresh_from_db(); self.outro.refresh_from_db()
+        self.assertFalse(self.livro.emprestado)
+        self.assertFalse(self.outro.emprestado)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_emprestimo_com_livro_certo_registra(self):
+        r = operar(self.client, acao="emprestimo", usuario_id=self.aluno.pk,
+                   livro_id=self.outro.pk, uid_livro="AA:BB:CC:DD")
+        self.assertEqual(r.status_code, 200, r.content)
+        self.outro.refresh_from_db()
+        self.assertTrue(self.outro.emprestado)
+
+    def test_devolucao_com_livro_errado_nao_registra(self):
+        operar(self.client, acao="emprestimo", usuario_id=self.aluno.pk, uid_livro="5687ebc2")
+        operar(self.client, acao="emprestimo", usuario_id=self.aluno.pk, uid_livro="aabbccdd")
+        r = operar(self.client, acao="devolucao", livro_id=self.outro.pk, uid_livro="5687ebc2")
+        self.assertEqual(r.status_code, 409)
+        self.assertEqual(Emprestimo.objects.filter(data_devolucao__isnull=True).count(), 2)
+
+    def test_so_etiqueta_continua_funcionando(self):
+        r = operar(self.client, acao="emprestimo", usuario_id=self.aluno.pk, uid_livro="aabbccdd")
+        self.assertEqual(r.status_code, 200, r.content)
+
+
+class DadosEscolaresTests(BaseTestCase):
+    def dados(self, **extra):
+        d = {"nome": "Caio", "email": "caio@ceti.br", "senha": "Segura#98765",
+             "matricula": "2024010", "serie": "3", "turma": " a "}
+        d.update(extra)
+        return d
+
+    def test_cadastro_salva_matricula_serie_e_turma(self):
+        r = self.client.post(reverse("cadastro"), self.dados())
+        self.assertRedirects(r, reverse("login"))
+        u = Usuario.objects.get(email="caio@ceti.br")
+        self.assertEqual((u.matricula, u.serie, u.turma), ("2024010", "3", "A"))
+        self.assertEqual(u.serie_turma, "3ª série · Turma A")
+        self.assertEqual(u.serie_turma_curta, "3ª A")
+
+    def test_campos_escolares_sao_obrigatorios(self):
+        r = self.client.post(reverse("cadastro"), self.dados(matricula="", serie="", turma=""))
+        self.assertEqual(r.status_code, 200)
+        self.assertFalse(Usuario.objects.filter(email="caio@ceti.br").exists())
+        self.assertEqual(len(r.context["form"].errors), 3)
+
+    def test_matricula_repetida_ou_invalida_e_serie_invalida(self):
+        self.client.post(reverse("cadastro"), self.dados())
+        r = self.client.post(reverse("cadastro"), self.dados(email="outro@ceti.br"))
+        self.assertContains(r, "Esta matrícula já está cadastrada.")
+        r = self.client.post(reverse("cadastro"), self.dados(email="x@ceti.br", matricula="12 34"))
+        self.assertContains(r, "Matrícula inválida")
+        r = self.client.post(reverse("cadastro"), self.dados(email="y@ceti.br", matricula="999", serie="9"))
+        self.assertIn("serie", r.context["form"].errors)
+
+    def test_topo_mostra_serie_e_turma_e_balcao_mostra_matricula(self):
+        self.aluno.matricula, self.aluno.serie, self.aluno.turma = "2024099", "1", "c"
+        self.aluno.save()
+        self.entrar("aluno@ceti.br")
+        r = self.client.get(reverse("home"))
+        self.assertContains(r, "1ª série · Turma C")
+        self.assertNotContains(r, "2024099")  # matrícula não aparece no topo
+        self.client.logout()
+        self.entrar("bib@ceti.br")
+        self.assertContains(self.client.get(reverse("balcao")), "Aluno Teste — 1ª C — mat. 2024099")
+
+    def test_bibliotecario_e_usuarios_antigos_sem_dados_escolares(self):
+        self.entrar("bib@ceti.br")
+        self.assertNotContains(self.client.get(reverse("home")), "Turma")
+        self.bib.refresh_from_db()
+        self.assertIsNone(self.bib.matricula)
+
+
+class DiasUteisTests(TestCase):
+    """Prazo de 7 dias; se cair em fim de semana ou feriado, vai para o próximo dia útil."""
+
+    def prazo(self, ano, mes, dia):
+        from datetime import datetime
+        inicio = timezone.make_aware(datetime(ano, mes, dia, 10, 0))
+        return timezone.localtime(calcular_prazo(inicio)).date()
+
+    def test_dia_util_normal(self):
+        from datetime import date
+        self.assertEqual(self.prazo(2026, 3, 2), date(2026, 3, 9))    # seg → seg
+
+    def test_sabado_e_domingo_vao_para_segunda(self):
+        from datetime import date
+        self.assertEqual(self.prazo(2026, 3, 7), date(2026, 3, 16))   # sáb+7 = sáb → seg
+        self.assertEqual(self.prazo(2026, 3, 8), date(2026, 3, 16))   # dom+7 = dom → seg
+
+    def test_feriados_nacionais_estadual_e_sexta_santa(self):
+        from datetime import date
+        self.assertEqual(self.prazo(2026, 4, 14), date(2026, 4, 22))  # 21/04 Tiradentes (ter) → qua
+        self.assertEqual(self.prazo(2026, 3, 27), date(2026, 4, 6))   # 03/04 Sexta Santa → seg 06/04
+        self.assertEqual(self.prazo(2026, 12, 18), date(2026, 12, 28))  # 25/12 Natal (sex) → seg
+        self.assertEqual(self.prazo(2026, 10, 12), date(2026, 10, 20))  # 19/10 Dia do Piauí (seg) → ter
+
+    def test_feriados_extras_do_settings(self):
+        from datetime import date
+        with self.settings(FERIADOS_EXTRAS=["09/03/2026"]):
+            self.assertEqual(self.prazo(2026, 3, 2), date(2026, 3, 10))
+
+    def test_pascoa(self):
+        from datetime import date
+
+        from .prazos import pascoa
+        self.assertEqual(pascoa(2025), date(2025, 4, 20))
+        self.assertEqual(pascoa(2026), date(2026, 4, 5))
+        self.assertEqual(pascoa(2027), date(2027, 3, 28))
+
+
+class RenovacaoTests(BaseTestCase):
+    def setUp(self):
+        super().setUp()
+        self.emp = Emprestimo.objects.create(livro=self.livro, usuario=self.aluno)
+        self.entrar("aluno@ceti.br")
+
+    def renovar(self, emp=None):
+        return self.client.post(reverse("renovar", args=[(emp or self.emp).pk]))
+
+    def test_tela_mostra_botao_e_contador(self):
+        r = self.client.get(reverse("emprestimos"))
+        self.assertContains(r, "Renovar por mais 7 dias")
+        self.assertContains(r, "Renovações: 0 de 4")
+
+    def test_renova_ate_4_vezes_com_email(self):
+        mail.outbox.clear()
+        for i in range(1, 5):
+            r = self.renovar()
+            self.assertRedirects(r, reverse("emprestimos"))
+            self.emp.refresh_from_db()
+            self.assertEqual(self.emp.renovacoes, i)
+        self.assertEqual(len(mail.outbox), 4)
+        self.assertIn("Empréstimo renovado", mail.outbox[-1].subject)
+        self.assertIn("4 de 4", mail.outbox[-1].body)
+        # quinta vez: recusado
+        r = self.renovar()
+        self.emp.refresh_from_db()
+        self.assertEqual(self.emp.renovacoes, 4)
+        r = self.client.get(reverse("emprestimos"))
+        self.assertContains(r, "Renovações: 4 de 4")
+        self.assertContains(r, "disabled")
+
+    def test_novo_prazo_em_dia_util_e_nunca_menor(self):
+        prazo_antigo = self.emp.data_prevista
+        self.renovar()
+        self.emp.refresh_from_db()
+        self.assertGreaterEqual(self.emp.data_prevista, prazo_antigo)
+        self.assertEqual(self.emp.data_prevista, max(prazo_antigo, calcular_prazo(timezone.now())))
+        self.assertLess(timezone.localtime(self.emp.data_prevista).weekday(), 5)
+
+    def test_renovar_zera_lembretes(self):
+        self.emp.lembrete_enviado = self.emp.lembrete_dia_enviado = True
+        self.emp.save()
+        self.renovar()
+        self.emp.refresh_from_db()
+        self.assertFalse(self.emp.lembrete_enviado or self.emp.lembrete_dia_enviado)
+
+    def test_atrasado_nao_renova(self):
+        self.emp.data_prevista = fim_do_dia(timezone.localdate() - timedelta(days=1))
+        self.emp.save()
+        self.renovar()
+        self.emp.refresh_from_db()
+        self.assertEqual(self.emp.renovacoes, 0)
+        self.assertContains(self.client.get(reverse("emprestimos")), "não pode ser renovado")
+
+    def test_ultimo_dia_ainda_nao_esta_atrasado(self):
+        self.emp.data_prevista = fim_do_dia(timezone.localdate())
+        self.emp.save()
+        self.assertFalse(self.emp.atrasado)
+        self.renovar()
+        self.emp.refresh_from_db()
+        self.assertEqual(self.emp.renovacoes, 1)
+
+    def test_nao_renova_de_outro_aluno_nem_devolvido_nem_por_get(self):
+        outro = Usuario.objects.create_user("x@ceti.br", "Senha#12345", nome="X")
+        emp_outro = Emprestimo.objects.create(livro=self.sem_tag, usuario=outro)
+        self.assertEqual(self.renovar(emp_outro).status_code, 404)
+        self.assertEqual(self.client.get(reverse("renovar", args=[self.emp.pk])).status_code, 405)
+        self.emp.data_devolucao = timezone.now()
+        self.emp.save()
+        self.renovar()
+        self.emp.refresh_from_db()
+        self.assertEqual(self.emp.renovacoes, 0)
+
+
+class LembreteDoDiaTests(LembretesTests):
+    def test_vespera_e_no_dia_sao_dois_lembretes(self):
+        emp = self.novo_emprestimo(dias_para_prazo=0)
+        emp.lembrete_enviado = True  # o da véspera já saiu ontem
+        emp.save()
+        self.rodar()
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn("devolução hoje", mail.outbox[0].subject)
+        self.assertIn("renovar", mail.outbox[0].body)
+        emp.refresh_from_db()
+        self.assertTrue(emp.lembrete_dia_enviado)
+        self.rodar()
+        self.assertEqual(len(mail.outbox), 0)
+        self.assertFalse(emp.atrasado)  # no dia do prazo ainda não é atraso
+
+
+class PainelEmprestimosTests(BaseTestCase):
+    """Melhoria 3: o bibliotecário consulta empréstimos atuais, atrasados e finalizados no Painel."""
+    def setUp(self):
+        super().setUp()
+        agora = timezone.now()
+        self.outro = Usuario.objects.create_user("bia@ceti.br", "Senha#12345", nome="Bia Souza", matricula="2024777")
+        # atrasado há 3 dias
+        self.atrasado = Emprestimo.objects.create(
+            livro=self.livro, usuario=self.aluno, data_emprestimo=agora - timedelta(days=10),
+            data_prevista=fim_do_dia(timezone.localdate() - timedelta(days=3)))
+        # vence hoje
+        self.hoje = Emprestimo.objects.create(
+            livro=self.sem_tag, usuario=self.outro, data_prevista=fim_do_dia(timezone.localdate()))
+        # finalizado
+        livro3 = Livro.objects.create(nome="Flask", autor="Miguel", categoria=self.cat)
+        self.fim = Emprestimo.objects.create(livro=livro3, usuario=self.outro, data_devolucao=agora)
+        self.url = reverse("painel_emprestimos")
+
+    def test_aluno_nao_entra(self):
+        self.entrar("aluno@ceti.br")
+        self.assertRedirects(self.client.get(self.url), reverse("home"))
+
+    def test_atuais_mostra_abertos_com_situacao(self):
+        self.entrar("bib@ceti.br")
+        r = self.client.get(self.url)
+        self.assertEqual(list(r.context["pagina"]), [self.atrasado, self.hoje])  # quem vence antes no topo
+        self.assertContains(r, "Atrasado há 3 dias")
+        self.assertContains(r, "Vence hoje")
+        self.assertNotContains(r, "Flask")
+        self.assertEqual(r.context["contagem"], {"atuais": 2, "atrasados": 1, "hoje": 1})
+
+    def test_filtros_por_situacao(self):
+        self.entrar("bib@ceti.br")
+        pega = lambda s: list(self.client.get(self.url, {"situacao": s}).context["pagina"])
+        self.assertEqual(pega("atrasados"), [self.atrasado])
+        self.assertEqual(pega("hoje"), [self.hoje])
+        self.assertEqual(pega("finalizados"), [self.fim])
+        self.assertEqual(len(pega("todos")), 3)
+        self.assertEqual(len(pega("<script>")), 2)  # valor inválido volta para "atuais"
+
+    def test_busca_por_aluno_matricula_e_livro(self):
+        self.entrar("bib@ceti.br")
+        pega = lambda q: list(self.client.get(self.url, {"situacao": "todos", "q": q}).context["pagina"])
+        self.assertEqual(len(pega("bia")), 2)
+        self.assertEqual(pega("2024777")[0].usuario, self.outro)
+        self.assertEqual(pega("Python 3"), [self.atrasado])
+        self.assertEqual(pega("' OR 1=1 --"), [])
+
+    def test_inicio_tem_link_para_os_atrasados(self):
+        self.entrar("bib@ceti.br")
+        self.assertContains(self.client.get(reverse("painel")), self.url + "?situacao=atrasados")

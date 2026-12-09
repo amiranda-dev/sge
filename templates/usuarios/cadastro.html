@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Cadastro{% endblock %}
+{% block content %}
+<div class="caixa-acesso mx-auto">
+  <div class="card shadow-sm"><div class="card-body p-4">
+    <h3 class="mb-1 titulo-pagina">Criar conta</h3>
+    <p class="text-muted small mb-3">Cadastre-se para ver o acervo e acompanhar seus empréstimos.</p>
+    <form method="post" novalidate>
+      {% csrf_token %}
+      {% if form.non_field_errors %}<div class="alert alert-danger py-2">{{ form.non_field_errors.0 }}</div>{% endif %}
+
+      {% include "usuarios/_campo.html" with campo=form.nome %}
+      {% include "usuarios/_campo.html" with campo=form.email %}
+
+      <h6 class="text-uppercase small fw-bold mt-4 mb-2" style="color:var(--ceti-verde);letter-spacing:.5px">Dados escolares</h6>
+      {% include "usuarios/_campo.html" with campo=form.matricula %}
+
+      {# Série: um botão por opção (radio), fácil de tocar no celular #}
+      <fieldset class="mb-3">
+        <legend class="form-label small fw-semibold mb-1">{{ form.serie.label }} <span class="text-danger">*</span></legend>
+        <div class="btn-group w-100" role="group">
+          {% for opcao in form.serie %}
+            <input type="radio" class="btn-check" name="{{ opcao.data.name }}" id="{{ opcao.id_for_label }}"
+                   value="{{ opcao.data.value }}" autocomplete="off" {% if opcao.data.selected %}checked{% endif %}>
+            <label class="btn btn-outline-primary" for="{{ opcao.id_for_label }}">{{ opcao.choice_label }}</label>
+          {% endfor %}
+        </div>
+        <div class="form-text">Ensino Médio.</div>
+        {% for e in form.serie.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+      </fieldset>
+
+      {% include "usuarios/_campo.html" with campo=form.turma %}
+
+      <h6 class="text-uppercase small fw-bold mt-4 mb-2" style="color:var(--ceti-verde);letter-spacing:.5px">Acesso</h6>
+      {% include "usuarios/_campo.html" with campo=form.senha %}
+
+      <button class="btn btn-primary w-100" type="submit">Criar conta</button>
+    </form>
+    <hr>
+    <p class="small text-center mb-0">Já tem cadastro? <a href="{% url 'login' %}">Entrar</a></p>
+  </div></div>
+</div>
+<script>
+  // Visual do Bootstrap nas caixas de texto (os botões de série já têm o seu).
+  document.querySelectorAll("form input[type=text], form input[type=email], form input[type=password]")
+    .forEach((i) => i.classList.add("form-control"));
+  // Turma sempre em maiúscula enquanto digita.
+  const turma = document.getElementById("{{ form.turma.id_for_label }}");
+  if (turma) turma.addEventListener("input", () => { turma.value = turma.value.toUpperCase(); });
+</script>
+{% endblock %}

@@ -1,0 +1,10 @@
+{
+  "name": "diagnostico-mqtt",
+  "private": true,
+  "description": "Scripts usados para investigar a leitura perdida no Balcão (ver LEIAME.md).",
+  "type": "commonjs",
+  "dependencies": {
+    "jsdom": "^29.1.1",
+    "mqtt": "5.10.1"
+  }
+}

@@ -1,0 +1,184 @@
+/* =========================================================================
+   Tema do site: identidade visual do CETI Didácio Silva
+   verde-escuro (principal) · amarelo-mostarda (destaque) · branco · grafite
+   Todas as cores ficam aqui. Para ajustar um tom, mude só as variáveis --ceti-*.
+   Contraste (WCAG): branco sobre verde = 8:1 · texto escuro sobre mostarda = 7:1.
+   Por isso nunca usamos texto branco sobre mostarda.
+   ========================================================================= */
+:root {
+  --ceti-verde: #1d5b38;
+  --ceti-verde-rgb: 29, 91, 56;
+  --ceti-verde-hover: #174a2e;
+  --ceti-verde-escuro: #123a24;
+  --ceti-verde-claro: #e8f1eb;
+  --ceti-mostarda: #d9a521;
+  --ceti-mostarda-rgb: 217, 165, 33;
+  --ceti-mostarda-hover: #c4921a;
+  --ceti-mostarda-claro: #fbf3dc;
+  --ceti-grafite: #2b2e2c;
+  --ceti-fundo: #f5f6f3;
+
+  /* Bootstrap passa a usar as cores da escola */
+  --bs-primary: var(--ceti-verde);
+  --bs-primary-rgb: var(--ceti-verde-rgb);
+  --bs-primary-text-emphasis: var(--ceti-verde-escuro);
+  --bs-primary-bg-subtle: var(--ceti-verde-claro);
+  --bs-primary-border-subtle: #b9d3c2;
+  --bs-success: var(--ceti-verde);
+  --bs-success-rgb: var(--ceti-verde-rgb);
+  --bs-success-text-emphasis: var(--ceti-verde-escuro);
+  --bs-success-bg-subtle: var(--ceti-verde-claro);
+  --bs-success-border-subtle: #b9d3c2;
+  --bs-warning: var(--ceti-mostarda);
+  --bs-warning-text-emphasis: #5c450c;
+  --bs-warning-bg-subtle: var(--ceti-mostarda-claro);
+  --bs-warning-border-subtle: #efd58f;
+  --bs-warning-rgb: var(--ceti-mostarda-rgb);
+  --bs-link-color: var(--ceti-verde);
+  --bs-link-color-rgb: var(--ceti-verde-rgb);
+  --bs-link-hover-color: var(--ceti-verde-escuro);
+  --bs-link-hover-color-rgb: 18, 58, 36;
+  --bs-body-color: var(--ceti-grafite);
+  --bs-focus-ring-color: rgba(var(--ceti-mostarda-rgb), .45);
+}
+
+body { background: var(--ceti-fundo); min-height: 100vh; display: flex; flex-direction: column; }
+main { flex: 1 0 auto; }
+
+/* ---------- Botões ---------- */
+.btn-primary, .btn-success {
+  --bs-btn-color: #fff;
+  --bs-btn-bg: var(--ceti-verde);
+  --bs-btn-border-color: var(--ceti-verde);
+  --bs-btn-hover-color: #fff;
+  --bs-btn-hover-bg: var(--ceti-verde-hover);
+  --bs-btn-hover-border-color: var(--ceti-verde-hover);
+  --bs-btn-active-color: #fff;
+  --bs-btn-active-bg: var(--ceti-verde-escuro);
+  --bs-btn-active-border-color: var(--ceti-verde-escuro);
+  --bs-btn-disabled-color: #fff;
+  --bs-btn-disabled-bg: var(--ceti-verde);
+  --bs-btn-disabled-border-color: var(--ceti-verde);
+  --bs-btn-focus-shadow-rgb: var(--ceti-mostarda-rgb);
+}
+.btn-outline-primary, .btn-outline-success {
+  --bs-btn-color: var(--ceti-verde);
+  --bs-btn-border-color: var(--ceti-verde);
+  --bs-btn-hover-color: #fff;
+  --bs-btn-hover-bg: var(--ceti-verde);
+  --bs-btn-hover-border-color: var(--ceti-verde);
+  --bs-btn-active-color: #fff;
+  --bs-btn-active-bg: var(--ceti-verde-hover);
+  --bs-btn-active-border-color: var(--ceti-verde-hover);
+  --bs-btn-disabled-color: var(--ceti-verde);
+  --bs-btn-disabled-border-color: var(--ceti-verde);
+  --bs-btn-focus-shadow-rgb: var(--ceti-mostarda-rgb);
+}
+/* Mostarda: ações de destaque (ler etiqueta, menu, criar conta). Texto sempre escuro. */
+.btn-warning {
+  --bs-btn-color: #1f1f1f;
+  --bs-btn-bg: var(--ceti-mostarda);
+  --bs-btn-border-color: var(--ceti-mostarda);
+  --bs-btn-hover-color: #1f1f1f;
+  --bs-btn-hover-bg: var(--ceti-mostarda-hover);
+  --bs-btn-hover-border-color: var(--ceti-mostarda-hover);
+  --bs-btn-active-color: #1f1f1f;
+  --bs-btn-active-bg: var(--ceti-mostarda-hover);
+  --bs-btn-active-border-color: var(--ceti-mostarda-hover);
+  --bs-btn-disabled-color: #1f1f1f;
+  --bs-btn-disabled-bg: var(--ceti-mostarda);
+  --bs-btn-disabled-border-color: var(--ceti-mostarda);
+  --bs-btn-focus-shadow-rgb: var(--ceti-verde-rgb);
+  font-weight: 600;
+}
+.btn-outline-warning {
+  --bs-btn-color: #6b5110;
+  --bs-btn-border-color: var(--ceti-mostarda);
+  --bs-btn-hover-color: #1f1f1f;
+  --bs-btn-hover-bg: var(--ceti-mostarda);
+  --bs-btn-hover-border-color: var(--ceti-mostarda);
+  --bs-btn-active-color: #1f1f1f;
+  --bs-btn-active-bg: var(--ceti-mostarda-hover);
+}
+
+/* Foco bem visível para quem navega pelo teclado */
+.btn:focus-visible, a:focus-visible, .list-group-item-action:focus-visible, .nav-link:focus-visible {
+  outline: 3px solid var(--ceti-mostarda);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+/* ---------- Formulários ---------- */
+.form-control:focus, .form-select:focus {
+  border-color: var(--ceti-verde);
+  box-shadow: 0 0 0 .25rem rgba(var(--ceti-verde-rgb), .2);
+}
+.form-check-input:checked { background-color: var(--ceti-verde); border-color: var(--ceti-verde); }
+
+/* ---------- Barra do topo ---------- */
+.navbar-ceti {
+  background: var(--ceti-verde);
+  border-bottom: 4px solid var(--ceti-mostarda);
+}
+.navbar-ceti .navbar-brand { font-weight: 600; letter-spacing: .2px; }
+.navbar-ceti .navbar-brand:hover { color: var(--ceti-mostarda-claro); }
+.selo-perfil {
+  background: var(--ceti-mostarda);
+  color: #1f1f1f;
+  font-size: .7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .4px;
+}
+.dropdown-menu { --bs-dropdown-link-active-bg: var(--ceti-verde); --bs-dropdown-link-hover-bg: var(--ceti-verde-claro); }
+
+/* ---------- Abas, listas e cartões ---------- */
+.nav-tabs .nav-link { color: var(--ceti-grafite); }
+.nav-tabs .nav-link:hover { color: var(--ceti-verde); }
+.nav-tabs .nav-link.active {
+  color: var(--ceti-verde);
+  font-weight: 600;
+  border-top: 3px solid var(--ceti-mostarda);
+}
+.nav-pills { --bs-nav-pills-link-active-bg: var(--ceti-verde); }
+.nav-pills .nav-link:not(.active) { color: var(--ceti-verde); }
+.list-group {
+  --bs-list-group-active-bg: var(--ceti-verde);
+  --bs-list-group-active-border-color: var(--ceti-verde);
+  --bs-list-group-action-hover-bg: var(--ceti-verde-claro);
+}
+.list-group-item.active { box-shadow: inset 4px 0 0 var(--ceti-mostarda); }
+
+.card-header-ceti {
+  background: var(--ceti-verde);
+  color: #fff;
+  font-weight: 600;
+}
+.card-livro { transition: transform .15s ease, box-shadow .15s ease; }
+.card-livro:hover { transform: translateY(-3px); box-shadow: 0 .5rem 1rem rgba(0, 0, 0, .12) !important; }
+.card-destaque { border-top: 4px solid var(--ceti-mostarda); }
+
+.titulo-pagina { color: var(--ceti-verde-escuro); font-weight: 700; }
+.titulo-pagina::after {
+  content: ""; display: block; width: 48px; height: 4px; margin-top: .35rem;
+  background: var(--ceti-mostarda); border-radius: 2px;
+}
+
+/* Badges de situação: texto escuro sobre mostarda */
+.text-bg-warning { color: #1f1f1f !important; }
+
+/* Tabelas */
+.table-light { --bs-table-bg: var(--ceti-verde-claro); --bs-table-color: var(--ceti-verde-escuro); }
+
+/* ---------- Login e cadastro ---------- */
+.caixa-acesso { max-width: 420px; }
+.caixa-acesso .card { border-top: 5px solid var(--ceti-verde); }
+
+/* ---------- Rodapé ---------- */
+.rodape-ceti {
+  background: var(--ceti-grafite);
+  color: #d6d8d5;
+  border-top: 4px solid var(--ceti-verde);
+  font-size: .85rem;
+}
+.rodape-ceti strong { color: var(--ceti-mostarda); }

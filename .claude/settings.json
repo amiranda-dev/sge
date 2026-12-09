@@ -1,0 +1,14 @@
+{
+  "language": "portuguese",
+  "permissions": {
+    "allow": [
+      "Bash(python manage.py *)",
+      "Bash(pip install *)"
+    ],
+    "deny": [
+      "Bash(rm *)",
+      "Bash(curl *)",
+      "Read(./.env)"
+    ]
+  }
+}

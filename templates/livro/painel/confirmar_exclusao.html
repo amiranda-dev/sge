@@ -1,0 +1,17 @@
+{% extends "livro/painel/base_painel.html" %}
+{% block title %}Excluir{% endblock %}
+{% block painel %}
+<div class="card shadow-sm" style="max-width:560px"><div class="card-body">
+  <h6>Excluir {{ tipo }} “{{ objeto }}”?</h6>
+  {% if motivo %}
+    <div class="alert alert-warning py-2 mb-3">{{ motivo }}</div>
+    <a class="btn btn-outline-secondary btn-sm" href="{% url voltar %}">Voltar</a>
+  {% else %}
+    <p class="small text-muted">Esta ação não pode ser desfeita.</p>
+    <form method="post" class="d-flex gap-2">{% csrf_token %}
+      <button class="btn btn-danger btn-sm" type="submit">Sim, excluir</button>
+      <a class="btn btn-outline-secondary btn-sm" href="{% url voltar %}">Cancelar</a>
+    </form>
+  {% endif %}
+</div></div>
+{% endblock %}

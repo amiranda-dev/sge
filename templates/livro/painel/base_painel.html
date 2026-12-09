@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+  <h4 class="mb-0 titulo-pagina">Painel do bibliotecário</h4>
+  <a class="btn btn-outline-primary btn-sm" href="{% url 'balcao' %}">📶 Ir para o Balcão</a>
+</div>
+<ul class="nav nav-tabs mb-3">
+  <li class="nav-item"><a class="nav-link {% if aba == 'inicio' %}active{% endif %}" href="{% url 'painel' %}">Início</a></li>
+  <li class="nav-item"><a class="nav-link {% if aba == 'emprestimos' %}active{% endif %}" href="{% url 'painel_emprestimos' %}">Empréstimos</a></li>
+  <li class="nav-item"><a class="nav-link {% if aba == 'livros' %}active{% endif %}" href="{% url 'painel_livros' %}">Livros</a></li>
+  <li class="nav-item"><a class="nav-link {% if aba == 'categorias' %}active{% endif %}" href="{% url 'painel_categorias' %}">Categorias</a></li>
+</ul>
+{% block painel %}{% endblock %}
+{% endblock %}

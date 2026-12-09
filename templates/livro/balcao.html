@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% load static estatico %}
+{% block title %}Balcão{% endblock %}
+{% block content %}
+<div id="balcao" data-broker="{{ MQTT_BROKER_WS_URL }}" data-topic="{{ MQTT_TOPIC }}" data-url="{% url 'api_balcao' %}" data-depois="{% url 'painel' %}">
+  <h4 class="mb-2 titulo-pagina">Balcão do bibliotecário</h4>
+  <p class="text-muted small mb-1">Registre o empréstimo ou a devolução. O prazo padrão é de {{ PRAZO_EMPRESTIMO_DIAS }} dias.</p>
+  <p class="mb-3 small">Leitor RFID: <span id="status-leitor" class="small fw-semibold text-secondary" role="status" aria-live="polite">Conectando ao leitor…</span></p>
+
+  <div class="btn-group mb-3" role="group" aria-label="Tipo de operação">
+    <button type="button" class="btn btn-primary btn-sm" data-modo="emprestimo">Empréstimo</button>
+    <button type="button" class="btn btn-outline-primary btn-sm" data-modo="devolucao">Devolução</button>
+  </div>
+
+  <div class="card shadow-sm card-destaque"><div class="card-body">
+    <div id="painel-emprestimo">
+      <label class="form-label small" for="aluno">Aluno</label>
+      <select class="form-select form-select-sm mb-3" id="aluno">
+        <option value="">Escolha o aluno…</option>
+        {% for a in alunos %}<option value="{{ a.pk }}">{{ a.nome }}{% if a.serie_turma_curta %} — {{ a.serie_turma_curta }}{% endif %}{% if a.matricula %} — mat. {{ a.matricula }}{% endif %} — {{ a.email }}</option>{% endfor %}
+      </select>
+      <label class="form-label small" for="livro-emprestimo">Livro</label>
+      <select class="form-select form-select-sm mb-3" id="livro-emprestimo">
+        <option value="">Escolha na lista ou use a leitora RFID…</option>
+        {% for l in livros_disponiveis %}<option value="{{ l.pk }}">{{ l.nome }} — {{ l.autor }}</option>{% endfor %}
+      </select>
+    </div>
+
+    <div id="painel-devolucao" class="d-none">
+      <label class="form-label small" for="livro-devolucao">Livro</label>
+      <select class="form-select form-select-sm mb-3" id="livro-devolucao">
+        <option value="">Escolha na lista ou use a leitora RFID…</option>
+        {% for l in livros_emprestados %}<option value="{{ l.pk }}">{{ l.nome }} — com {{ l.usuario.nome|default:"?" }}</option>{% endfor %}
+      </select>
+    </div>
+
+    <p class="form-text mt-0 mb-3">Escolheu o livro na lista e também leu a etiqueta? O sistema confere se é o mesmo livro e não registra se forem diferentes.</p>
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+      <button type="button" class="btn btn-warning btn-sm" id="btn-rfid">📶 Ler etiqueta do livro</button>
+      <button type="button" class="btn btn-outline-primary btn-sm" id="btn-manual">Confirmar com o livro da lista</button>
+      <button type="button" class="btn btn-outline-danger btn-sm d-none" id="btn-cancelar">Cancelar leitura</button>
+    </div>
+    <div id="status" class="fw-semibold mt-3" role="status" aria-live="polite"></div>
+    <div class="spinner-border spinner-border-sm d-none" id="spinner"></div>
+  </div></div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script src="{% static_v 'livro/balcao.js' %}"></script>
+{% endblock %}

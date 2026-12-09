@@ -1,0 +1,229 @@
+import json
+import re
+
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.db import transaction
+from django.db.models import Count
+from django.http import JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.views.decorators.http import require_POST
+
+from usuarios.models import Usuario
+
+from . import emails
+from .models import Categoria, Emprestimo, Livro
+
+UID_RE = re.compile(r"^[0-9a-f]{4,20}$")
+PERM_BALCAO = "livro.add_emprestimo"
+
+
+def _uid(valor):
+    """Normaliza o UID lido pelo ESP32 (hex minúsculo, sem espaços/dois-pontos)."""
+    uid = re.sub(r"[\s:\-]", "", str(valor or "")).lower()
+    return uid if UID_RE.match(uid) else None
+
+
+def _alunos():
+    """Contas de aluno: ativas, sem acesso de administrador e fora do grupo Bibliotecário."""
+    return (Usuario.objects.filter(is_staff=False, is_superuser=False, is_active=True)
+            .exclude(groups__name="Bibliotecário"))
+
+
+def _id(valor):
+    """Converte um id vindo do navegador em número inteiro positivo, ou None se for inválido.
+    Segurança: nunca passa texto, lista ou objeto para a consulta (evita erro 500 com payloads
+    como "' OR 1=1 --" e garante que só números chegam ao banco)."""
+    if isinstance(valor, bool):
+        return None
+    if isinstance(valor, int):
+        numero = valor
+    elif isinstance(valor, str) and valor.strip().isdigit() and len(valor.strip()) <= 18:
+        numero = int(valor.strip())
+    else:
+        return None
+    return numero if 0 < numero < 2**63 else None
+
+
+# --------------------------------------------------------------------------
+# Telas do aluno
+# --------------------------------------------------------------------------
+
+@login_required
+def home(request):
+    livros = Livro.objects.select_related("categoria")
+    categorias = Categoria.objects.annotate(qtd=Count("livros")).filter(qtd__gt=0)
+    atual = None
+    cat_id = request.GET.get("categoria", "")
+    if cat_id.isdigit():
+        atual = Categoria.objects.filter(pk=cat_id).first()
+        if atual:
+            livros = livros.filter(categoria=atual)
+    return render(request, "livro/home.html", {
+        "livros": livros,
+        "categorias": categorias,
+        "categoria_atual": atual,
+        "total_acervo": Livro.objects.count(),
+    })
+
+
+@login_required
+def detalhe(request, pk):
+    livro = get_object_or_404(Livro.objects.select_related("categoria"), pk=pk)
+    # Privacidade (LGPD): só o bibliotecário vê quem pegou o livro. O aluno vê "Você" nos
+    # próprios empréstimos e "Outro leitor" nos demais; o nome dos outros nem vai para a página.
+    ver_nomes = request.user.has_perm("livro.view_emprestimo")
+    historico = list(livro.emprestimos.select_related("usuario") if ver_nomes else livro.emprestimos.all())
+    for e in historico:
+        if ver_nomes:
+            e.leitor = e.usuario.nome
+        else:
+            e.leitor = "Você" if e.usuario_id == request.user.pk else "Outro leitor"
+    return render(request, "livro/detalhe.html", {"livro": livro, "historico": historico, "ver_nomes": ver_nomes})
+
+
+@login_required
+def emprestimos(request):
+    meus = request.user.emprestimos.select_related("livro")
+    return render(request, "livro/emprestimos.html", {
+        "atuais": meus.filter(data_devolucao__isnull=True),
+        "finalizados": meus.filter(data_devolucao__isnull=False),
+    })
+
+
+@login_required
+@require_POST
+def avaliar(request, pk):
+    emp = get_object_or_404(Emprestimo, pk=pk, usuario=request.user, data_devolucao__isnull=False)
+    try:
+        nota = int(request.POST.get("avaliacao", ""))
+    except ValueError:
+        nota = 0
+    if 1 <= nota <= 5:
+        emp.avaliacao = nota
+        emp.save(update_fields=["avaliacao"])
+        messages.success(request, "Avaliação salva.")
+    else:
+        messages.error(request, "Escolha uma nota de 1 a 5.")
+    return redirect("emprestimos")
+
+
+@login_required
+@require_POST
+def renovar(request, pk):
+    """O aluno renova o próprio empréstimo (no máximo 4 vezes; livro atrasado não renova)."""
+    with transaction.atomic():
+        emp = get_object_or_404(
+            Emprestimo.objects.select_for_update().select_related("livro"), pk=pk, usuario=request.user)
+        motivo = emp.motivo_nao_renova()
+        if motivo:
+            messages.error(request, motivo)
+            return redirect("emprestimos")
+        emp.renovar()
+    nova = timezone.localtime(emp.data_prevista).strftime("%d/%m/%Y")
+    messages.success(request, f"“{emp.livro.nome}” renovado! Novo prazo: {nova} "
+                              f"({emp.renovacoes} de {emp.MAX_RENOVACOES} renovações).")
+    if not emails.enviar_renovacao(emp):
+        messages.warning(request, "O e-mail de confirmação não pôde ser enviado.")
+    return redirect("emprestimos")
+
+
+# --------------------------------------------------------------------------
+# Balcão do bibliotecário: empréstimo e devolução
+# --------------------------------------------------------------------------
+
+@login_required
+def balcao(request):
+    if not request.user.has_perm(PERM_BALCAO):
+        messages.error(request, "Esta tela é exclusiva do bibliotecário.")
+        return redirect("home")
+    return render(request, "livro/balcao.html", {
+        "alunos": _alunos().order_by("nome"),
+        "livros_disponiveis": Livro.objects.filter(emprestado=False).order_by("nome"),
+        "livros_emprestados": Livro.objects.filter(emprestado=True).select_related("usuario").order_by("nome"),
+    })
+
+
+@login_required
+@require_POST
+def api_balcao(request):
+    """Registra empréstimo ou devolução. O livro é identificado pela etiqueta (uid_livro)
+    ou, enquanto não há etiqueta, pela escolha manual na lista (livro_id).
+    Se vierem os dois, o servidor confere se a etiqueta lida é mesmo do livro escolhido
+    na lista; se não for, nada é registrado (evita emprestar o livro errado)."""
+
+    def erro(msg, status=400):
+        return JsonResponse({"ok": False, "erro": msg}, status=status)
+
+    if not request.user.has_perm(PERM_BALCAO):
+        return erro("Somente o bibliotecário pode registrar empréstimos.", 403)
+    try:
+        dados = json.loads(request.body or b"{}")
+    except ValueError:
+        return erro("Requisição inválida.")
+    if not isinstance(dados, dict):
+        return erro("Requisição inválida.")
+
+    acao = dados.get("acao")
+    if acao not in ("emprestimo", "devolucao"):
+        return erro("Ação inválida.")
+
+    uid_livro = _uid(dados.get("uid_livro"))
+    if dados.get("uid_livro") and not uid_livro:
+        return erro("Leitura inválida da etiqueta.")
+    # Ids chegam do navegador: só aceitamos números inteiros (qualquer outra coisa é recusada).
+    livro_id = _id(dados.get("livro_id"))
+    if dados.get("livro_id") not in (None, "") and livro_id is None:
+        return erro("Livro inválido.")
+    if not uid_livro and not livro_id:
+        return erro("Informe o livro (aproxime a etiqueta ou escolha na lista).")
+
+    aviso = None
+    with transaction.atomic():
+        filtro = {"idtag": uid_livro} if uid_livro else {"pk": livro_id}
+        livro = Livro.objects.select_for_update().filter(**filtro).first()
+        if livro is None:
+            return erro(
+                "Nenhum livro cadastrado com esta etiqueta. Cadastre a etiqueta do livro no Painel do bibliotecário."
+                if uid_livro else "Livro não encontrado.", 404)
+
+        # Conferência: etiqueta lida × livro escolhido na lista.
+        if uid_livro and livro_id and livro_id != livro.pk:
+            escolhido = Livro.objects.filter(pk=livro_id).first()
+            nome_escolhido = escolhido.nome if escolhido else "outro livro"
+            return erro(
+                f"Livro errado! A etiqueta lida é do livro “{livro.nome}”, mas na lista está "
+                f"escolhido “{nome_escolhido}”. Nada foi registrado. Confira o livro e leia a etiqueta de novo.",
+                409)
+
+        if acao == "emprestimo":
+            usuario_id = _id(dados.get("usuario_id"))
+            aluno = (_alunos().filter(pk=usuario_id).first()
+                     if usuario_id else None)
+            if aluno is None:
+                return erro("Escolha o aluno.")
+            if livro.emprestado:
+                return erro(f"“{livro.nome}” já está emprestado.", 409)
+            emp = Emprestimo.objects.create(livro=livro, usuario=aluno, registrado_por=request.user)
+            livro.emprestado, livro.usuario = True, aluno
+            livro.save(update_fields=["emprestado", "usuario"])
+            mensagem = f"“{livro.nome}” emprestado a {aluno.nome}."
+        else:
+            emp = Emprestimo.objects.filter(livro=livro, data_devolucao__isnull=True).first()
+            if emp is None:
+                return erro(f"“{livro.nome}” não está emprestado.", 409)
+            emp.data_devolucao = timezone.now()
+            emp.save(update_fields=["data_devolucao"])
+            livro.emprestado, livro.usuario = False, None
+            livro.save(update_fields=["emprestado", "usuario"])
+            mensagem = f"“{livro.nome}” devolvido por {emp.usuario.nome}."
+
+    # O e-mail sai depois de gravar; se falhar, o empréstimo continua registrado.
+    if acao == "emprestimo" and not emails.enviar_emprestimo(emp):
+        aviso = "O e-mail para o aluno não pôde ser enviado."
+    # Mensagem que aparece no Painel, para onde o navegador vai depois de registrar.
+    messages.success(request, mensagem)
+    if aviso:
+        messages.warning(request, aviso)
+    return JsonResponse({"ok": True, "mensagem": mensagem, "aviso": aviso})

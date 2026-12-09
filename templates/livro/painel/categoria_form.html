@@ -1,0 +1,14 @@
+{% extends "livro/painel/base_painel.html" %}
+{% block title %}Renomear categoria{% endblock %}
+{% block painel %}
+<form method="post" class="card shadow-sm" style="max-width:480px"><div class="card-body">
+  {% csrf_token %}
+  <h6>Renomear categoria</h6>
+  <input class="form-control mb-1" type="text" name="nome" maxlength="100" required value="{{ form.nome.value|default:'' }}" aria-label="Nome da categoria">
+  {% for e in form.nome.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+  <div class="d-flex gap-2 mt-2">
+    <button class="btn btn-success btn-sm" type="submit">Salvar</button>
+    <a class="btn btn-outline-secondary btn-sm" href="{% url 'painel_categorias' %}">Cancelar</a>
+  </div>
+</div></form>
+{% endblock %}

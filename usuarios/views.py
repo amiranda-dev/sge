@@ -1,0 +1,45 @@
+from django.contrib import messages
+from django.contrib.auth import login, logout
+from django.shortcuts import redirect, render
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.http import require_POST
+
+from .forms import CadastroForm, LoginForm
+
+
+def pagina_inicial(usuario):
+    """Bibliotecário entra direto no Painel; aluno vai para o acervo."""
+    return "painel" if usuario.has_perm("livro.view_livro") else "home"
+
+
+def cadastro(request):
+    if request.user.is_authenticated:
+        return redirect(pagina_inicial(request.user))
+    form = CadastroForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        usuario = form.save()
+        from livro.emails import enviar_boas_vindas
+        enviar_boas_vindas(usuario)
+        messages.success(request, "Cadastro realizado! Faça login para continuar.")
+        return redirect("login")
+    return render(request, "usuarios/cadastro.html", {"form": form})
+
+
+def entrar(request):
+    if request.user.is_authenticated:
+        return redirect(pagina_inicial(request.user))
+    form = LoginForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        login(request, form.user)
+        proximo = request.GET.get("next")
+        # Só segue o "next" se for um endereço do próprio site (evita redirecionar para sites externos).
+        if proximo and url_has_allowed_host_and_scheme(proximo, {request.get_host()}, request.is_secure()):
+            return redirect(proximo)
+        return redirect(pagina_inicial(form.user))
+    return render(request, "usuarios/login.html", {"form": form})
+
+
+@require_POST
+def sair(request):
+    logout(request)
+    return redirect("login")

@@ -47,7 +47,7 @@ class CadastroForm(forms.ModelForm):
     def clean_email(self):
         # Guarda sempre em minúsculo: "Ana@Gmail.com" e "ana@gmail.com" são o mesmo e-mail.
         email = self.cleaned_data["email"].strip().lower()
-        if Usuario.objects.filter(email__iexact=email).exists():
+        if Usuario.objects.filter(email__iexact=email).exclude(pk=self.instance.pk).exists():
             raise forms.ValidationError("Este e-mail já está cadastrado.")
         return email
 
@@ -65,10 +65,35 @@ class CadastroForm(forms.ModelForm):
 
     def save(self, commit=True):
         user = super().save(commit=False)
-        user.set_password(self.cleaned_data["senha"])
+        if self.cleaned_data.get("senha"):  # na edição, senha vazia = manter a atual
+            user.set_password(self.cleaned_data["senha"])
         if commit:
             user.save()
         return user
+
+
+class AlunoPainelForm(CadastroForm):
+    """Cadastro/edição do aluno feito pelo bibliotecário no Painel.
+    Na criação, a senha inicial é obrigatória (o bibliotecário informa ao aluno);
+    na edição, só muda a senha se uma nova for digitada (ex.: aluno esqueceu)."""
+
+    class Meta(CadastroForm.Meta):
+        fields = CadastroForm.Meta.fields + ["is_active"]
+        labels = {**CadastroForm.Meta.labels, "is_active": "Conta ativa (pode entrar no site e pegar livros)"}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        senha = self.fields["senha"]
+        senha.widget = forms.PasswordInput(attrs={"autocomplete": "new-password"})
+        if self.instance.pk:
+            senha.required = False
+            senha.label = "Nova senha"
+            senha.help_text = "Deixe em branco para manter a senha atual. Use se o aluno esqueceu a senha."
+        else:
+            senha.label = "Senha inicial"
+            senha.help_text = ("Informe esta senha ao aluno pessoalmente. Ele entra com o e-mail e esta senha "
+                               "e pode trocá-la em Menu → Alterar senha.")
+            del self.fields["is_active"]  # conta nova já nasce ativa
 
 
 class LoginForm(forms.Form):

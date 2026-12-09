@@ -20,6 +20,7 @@
 <div class="list-group shadow-sm">
   <a class="list-group-item list-group-item-action" href="{% url 'balcao' %}"><strong>Registrar empréstimo ou devolução</strong><br><span class="small text-muted">Abra o Balcão e leia a etiqueta do livro.</span></a>
   <a class="list-group-item list-group-item-action" href="{% url 'painel_emprestimos' %}"><strong>Ver empréstimos e atrasos</strong><br><span class="small text-muted">Quem está com cada livro, prazos e histórico.{% if atrasados %} <span class="text-danger fw-semibold">{{ atrasados }} em atraso.</span>{% endif %}</span></a>
+  <a class="list-group-item list-group-item-action" href="{% url 'painel_aluno_novo' %}"><strong>Cadastrar um aluno</strong><br><span class="small text-muted">Crie a conta e informe ao aluno o e-mail e a senha inicial para ele entrar no site.</span></a>
   <a class="list-group-item list-group-item-action" href="{% url 'painel_livro_novo' %}"><strong>Cadastrar um livro novo</strong><br><span class="small text-muted">Preencha os dados e leia a etiqueta colada no livro.</span></a>
   <a class="list-group-item list-group-item-action" href="{% url 'painel_livros' %}"><strong>Ver, buscar e editar livros</strong><br><span class="small text-muted">{{ total_livros }} livro(s) cadastrado(s).</span></a>
   {% if sem_etiqueta %}<a class="list-group-item list-group-item-action" href="{% url 'painel_livros' %}?situacao=sem_etiqueta"><strong>Colocar etiqueta nos livros que faltam</strong><br><span class="small text-muted">{{ sem_etiqueta }} livro(s) ainda sem etiqueta RFID.</span></a>{% endif %}

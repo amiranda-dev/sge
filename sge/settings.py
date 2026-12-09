@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 """
 
 import os
+import sys
 from pathlib import Path
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -64,6 +65,10 @@ MQTT_TOPIC = "sge/biblioteca/ceti/leitura"
 # passa para o próximo dia útil (ver livro/prazos.py; feriados nacionais já estão lá).
 PRAZO_EMPRESTIMO_DIAS = 7
 
+# Renovação pelo site: liberada só perto do fim do prazo, a partir de N dias antes até o fim do
+# último dia. 1 = a partir da véspera (quando chega o e-mail "devolução amanhã"); 0 = só no último dia.
+RENOVACAO_LIBERA_DIAS_ANTES = 1
+
 # Chave gratuita do Google Books (busca por ISBN). Sem ela, o Google costuma recusar
 # com "429 Too Many Requests". Nunca coloque a chave no código: use a variável de ambiente.
 GOOGLE_BOOKS_API_KEY = os.environ.get("GOOGLE_BOOKS_API_KEY", "")
@@ -106,6 +111,12 @@ else:
         EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", _MAIL_USER or "biblioteca@localhost")
 NOME_BIBLIOTECA = "Biblioteca do CETI Didácio Silva"
+
+# Rodando "python manage.py test"?
+TESTANDO = len(sys.argv) > 1 and sys.argv[1] == "test"
+
+# E-mail em segundo plano: a tela não espera o Gmail (2 a 4 s). Nos testes, envia na hora.
+EMAIL_EM_SEGUNDO_PLANO = not TESTANDO
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
@@ -166,6 +177,10 @@ AUTH_PASSWORD_VALIDATORS = [
         "NAME": "django.contrib.auth.password_validation.NumericPasswordValidator",
     },
 ]
+
+if TESTANDO:
+    # Só nos testes: criptografia de senha leve (a real é lenta de propósito). Testes ~10x mais rápidos.
+    PASSWORD_HASHERS = ["django.contrib.auth.hashers.MD5PasswordHasher"]
 
 
 # Internationalization

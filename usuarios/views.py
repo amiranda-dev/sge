@@ -1,5 +1,7 @@
 from django.contrib import messages
-from django.contrib.auth import login, logout
+from django.contrib.auth import login, logout, update_session_auth_hash
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.forms import PasswordChangeForm
 from django.shortcuts import redirect, render
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
@@ -18,8 +20,8 @@ def cadastro(request):
     form = CadastroForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         usuario = form.save()
-        from livro.emails import enviar_boas_vindas
-        enviar_boas_vindas(usuario)
+        from livro import emails
+        emails.agendar(emails.enviar_boas_vindas, usuario)
         messages.success(request, "Cadastro realizado! Faça login para continuar.")
         return redirect("login")
     return render(request, "usuarios/cadastro.html", {"form": form})
@@ -37,6 +39,18 @@ def entrar(request):
             return redirect(proximo)
         return redirect(pagina_inicial(form.user))
     return render(request, "usuarios/login.html", {"form": form})
+
+
+@login_required
+def alterar_senha(request):
+    """O usuário troca a própria senha (ex.: a senha inicial dada pelo bibliotecário)."""
+    form = PasswordChangeForm(request.user, request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        usuario = form.save()
+        update_session_auth_hash(request, usuario)  # continua logado depois de trocar
+        messages.success(request, "Senha alterada com sucesso.")
+        return redirect(pagina_inicial(usuario))
+    return render(request, "usuarios/senha.html", {"form": form})
 
 
 @require_POST

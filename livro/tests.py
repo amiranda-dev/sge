@@ -1,5 +1,5 @@
 import json
-from datetime import timedelta
+from datetime import date, timedelta
 from io import StringIO
 from unittest import mock
 
@@ -535,7 +535,13 @@ class RenovacaoTests(BaseTestCase):
     def setUp(self):
         super().setUp()
         self.emp = Emprestimo.objects.create(livro=self.livro, usuario=self.aluno)
+        self.liberar()
         self.entrar("aluno@ceti.br")
+
+    def liberar(self):
+        """Coloca o prazo no dia de hoje (último dia), quando a renovação está liberada."""
+        self.emp.data_prevista = fim_do_dia(timezone.localdate())
+        self.emp.save()
 
     def renovar(self, emp=None):
         return self.client.post(reverse("renovar", args=[(emp or self.emp).pk]))
@@ -548,6 +554,7 @@ class RenovacaoTests(BaseTestCase):
     def test_renova_ate_4_vezes_com_email(self):
         mail.outbox.clear()
         for i in range(1, 5):
+            self.liberar()  # cada renovação acontece no fim de um prazo
             r = self.renovar()
             self.assertRedirects(r, reverse("emprestimos"))
             self.emp.refresh_from_db()
@@ -556,6 +563,7 @@ class RenovacaoTests(BaseTestCase):
         self.assertIn("Empréstimo renovado", mail.outbox[-1].subject)
         self.assertIn("4 de 4", mail.outbox[-1].body)
         # quinta vez: recusado
+        self.liberar()
         r = self.renovar()
         self.emp.refresh_from_db()
         self.assertEqual(self.emp.renovacoes, 4)
@@ -563,13 +571,61 @@ class RenovacaoTests(BaseTestCase):
         self.assertContains(r, "Renovações: 4 de 4")
         self.assertContains(r, "disabled")
 
-    def test_novo_prazo_em_dia_util_e_nunca_menor(self):
+    def test_novo_prazo_soma_7_dias_ao_prazo_atual(self):
         prazo_antigo = self.emp.data_prevista
         self.renovar()
         self.emp.refresh_from_db()
-        self.assertGreaterEqual(self.emp.data_prevista, prazo_antigo)
-        self.assertEqual(self.emp.data_prevista, max(prazo_antigo, calcular_prazo(timezone.now())))
+        self.assertEqual(self.emp.data_prevista, calcular_prazo(prazo_antigo))
+        dias = (timezone.localtime(self.emp.data_prevista).date() - timezone.localtime(prazo_antigo).date()).days
+        self.assertGreaterEqual(dias, 7)                      # 7 ou mais (se pulou fim de semana/feriado)
         self.assertLess(timezone.localtime(self.emp.data_prevista).weekday(), 5)
+        self.assertEqual(timezone.localtime(self.emp.data_prevista).time().hour, 23)  # vale até o fim do dia
+        # logo em seguida não renova de novo: o novo prazo está longe
+        self.renovar()
+        self.emp.refresh_from_db()
+        self.assertEqual(self.emp.renovacoes, 1)
+
+    def test_so_renova_perto_do_fim_do_prazo(self):
+        mail.outbox.clear()
+        hoje = timezone.localdate()
+        # empréstimo novo (prazo daqui a 7 dias ou mais): bloqueado, com aviso da data
+        self.emp.data_prevista = fim_do_dia(hoje + timedelta(days=7))
+        self.emp.save()
+        self.renovar()
+        self.emp.refresh_from_db()
+        self.assertEqual(self.emp.renovacoes, 0)
+        libera = (hoje + timedelta(days=6)).strftime("%d/%m")
+        r = self.client.get(reverse("emprestimos"))
+        self.assertContains(r, f"A renovação fica liberada a partir de {libera}")
+        self.assertContains(r, "disabled")
+        # véspera do prazo (dia do e-mail "devolução amanhã"): liberado
+        self.emp.data_prevista = fim_do_dia(hoje + timedelta(days=1))
+        self.emp.save()
+        self.renovar()
+        self.emp.refresh_from_db()
+        self.assertEqual(self.emp.renovacoes, 1)
+        # o e-mail de renovação diz quando a próxima renovação será liberada
+        self.assertIn("fica liberada a partir de", mail.outbox[-1].body)
+
+    def test_so_no_ultimo_dia_quando_configurado_com_zero(self):
+        with self.settings(RENOVACAO_LIBERA_DIAS_ANTES=0):
+            self.emp.data_prevista = fim_do_dia(timezone.localdate() + timedelta(days=1))
+            self.emp.save()
+            self.assertIn("no último dia do prazo", self.emp.motivo_nao_renova())
+            self.liberar()
+            self.assertIsNone(self.emp.motivo_nao_renova())
+
+    def test_prazo_exemplo_com_fim_de_semana(self):
+        # prazo atual sexta 06/03/2026 → +7 = sexta 13/03/2026 (dia útil, fica)
+        self.emp.data_prevista = fim_do_dia(date(2026, 3, 6))
+        with mock.patch("django.utils.timezone.now", return_value=fim_do_dia(date(2026, 3, 5))):
+            self.emp.renovar()
+        self.assertEqual(timezone.localtime(self.emp.data_prevista).date(), date(2026, 3, 13))
+        # prazo atual sexta 18/12/2026 → +7 = sexta 25/12 (Natal) → pula o fim de semana → segunda 28/12
+        self.emp.data_prevista = fim_do_dia(date(2026, 12, 18))
+        with mock.patch("django.utils.timezone.now", return_value=fim_do_dia(date(2026, 12, 17))):
+            self.emp.renovar()
+        self.assertEqual(timezone.localtime(self.emp.data_prevista).date(), date(2026, 12, 28))
 
     def test_renovar_zera_lembretes(self):
         self.emp.lembrete_enviado = self.emp.lembrete_dia_enviado = True
@@ -673,3 +729,95 @@ class PainelEmprestimosTests(BaseTestCase):
     def test_inicio_tem_link_para_os_atrasados(self):
         self.entrar("bib@ceti.br")
         self.assertContains(self.client.get(reverse("painel")), self.url + "?situacao=atrasados")
+
+
+class PainelAlunosTests(BaseTestCase):
+    """O bibliotecário cadastra o aluno no Painel; o aluno entra com e-mail e senha inicial."""
+    def dados(self, **extra):
+        d = {"nome": "Carla Lima", "email": "Carla@ceti.br", "matricula": "2025010", "serie": "3",
+             "turma": "c", "senha": "abcd-2345-efgh"}
+        d.update(extra)
+        return d
+
+    def test_aluno_nao_acessa_as_telas(self):
+        self.entrar("aluno@ceti.br")
+        for nome, args in [("painel_alunos", []), ("painel_aluno_novo", []), ("painel_aluno_editar", [self.aluno.pk])]:
+            self.assertRedirects(self.client.get(reverse(nome, args=args)), reverse("home"), msg_prefix=nome)
+        self.client.post(reverse("painel_aluno_novo"), self.dados())
+        self.assertFalse(Usuario.objects.filter(email="carla@ceti.br").exists())
+
+    def test_cadastrar_aluno_e_ele_entra_com_a_senha_inicial(self):
+        mail.outbox.clear()
+        self.entrar("bib@ceti.br")
+        r = self.client.post(reverse("painel_aluno_novo"), self.dados(), follow=True)
+        self.assertRedirects(r, reverse("painel_alunos"))
+        self.assertContains(r, "Carla Lima")
+        carla = Usuario.objects.get(email="carla@ceti.br")
+        self.assertEqual((carla.serie, carla.turma, carla.is_active, carla.is_staff), ("3", "C", True, False))
+        # e-mail avisa da conta, mas NÃO leva a senha
+        self.assertEqual(mail.outbox[0].to, ["carla@ceti.br"])
+        self.assertIn("Sua conta foi criada", mail.outbox[0].subject)
+        self.assertNotIn("abcd-2345-efgh", mail.outbox[0].body)
+        # o aluno entra com as credenciais e já aparece no Balcão
+        self.client.post(reverse("sair"))
+        r = self.client.post(reverse("login"), {"email": "carla@ceti.br", "senha": "abcd-2345-efgh"})
+        self.assertRedirects(r, reverse("home"))
+        self.client.post(reverse("sair"))
+        self.entrar("bib@ceti.br")
+        self.assertContains(self.client.get(reverse("balcao")), "Carla Lima")
+
+    def test_validacoes_do_cadastro(self):
+        self.entrar("bib@ceti.br")
+        r = self.client.post(reverse("painel_aluno_novo"), self.dados(email="ALUNO@ceti.br", senha="123"))
+        self.assertContains(r, "Este e-mail já está cadastrado.")
+        self.assertFalse(Usuario.objects.filter(nome="Carla Lima").exists())
+
+    def test_editar_sem_senha_mantem_e_com_senha_troca(self):
+        self.entrar("bib@ceti.br")
+        url = reverse("painel_aluno_editar", args=[self.aluno.pk])
+        base = {"nome": "Aluno Teste", "email": "aluno@ceti.br", "matricula": "2025001", "serie": "1",
+                "turma": "a", "is_active": "on", "senha": ""}
+        self.assertRedirects(self.client.post(url, base), reverse("painel_alunos"))
+        self.aluno.refresh_from_db()
+        self.assertTrue(self.aluno.check_password("Senha#12345"))   # senha mantida
+        self.assertEqual(self.aluno.matricula, "2025001")
+        self.client.post(url, dict(base, senha="nova-2345-senha"))
+        self.aluno.refresh_from_db()
+        self.assertTrue(self.aluno.check_password("nova-2345-senha"))
+        # desativar: some do Balcão, mas continua na lista de alunos
+        self.client.post(url, {k: v for k, v in base.items() if k != "is_active"})
+        self.aluno.refresh_from_db()
+        self.assertFalse(self.aluno.is_active)
+        self.client.get(reverse("painel"))  # consome o aviso "Dados de … atualizados"
+        self.assertNotContains(self.client.get(reverse("balcao")), "Aluno Teste")
+        self.assertContains(self.client.get(reverse("painel_alunos")), "desativado")
+
+    def test_nao_edita_bibliotecario_pelo_painel(self):
+        self.entrar("bib@ceti.br")
+        self.assertEqual(self.client.get(reverse("painel_aluno_editar", args=[self.bib.pk])).status_code, 404)
+
+    def test_busca_de_alunos(self):
+        Usuario.objects.create_user("zeca@ceti.br", "Senha#12345", nome="Zeca", matricula="9999", turma="Q")
+        self.entrar("bib@ceti.br")
+        pega = lambda q: [a.nome for a in self.client.get(reverse("painel_alunos"), {"q": q}).context["pagina"]]
+        self.assertEqual(pega("9999"), ["Zeca"])
+        self.assertEqual(pega("q"), ["Zeca"])          # turma exata
+        self.assertNotIn("Bibliotecária", pega(""))
+
+
+class AlterarSenhaTests(BaseTestCase):
+    def test_aluno_troca_a_propria_senha(self):
+        self.entrar("aluno@ceti.br")
+        self.assertContains(self.client.get(reverse("home")), reverse("alterar_senha"))
+        r = self.client.post(reverse("alterar_senha"), {"old_password": "errada", "new_password1": "Outra#56789",
+                                                         "new_password2": "Outra#56789"})
+        self.assertEqual(r.status_code, 200)  # senha atual errada: não troca
+        r = self.client.post(reverse("alterar_senha"), {"old_password": "Senha#12345", "new_password1": "Outra#56789",
+                                                         "new_password2": "Outra#56789"})
+        self.assertRedirects(r, reverse("home"))
+        self.aluno.refresh_from_db()
+        self.assertTrue(self.aluno.check_password("Outra#56789"))
+        self.assertEqual(self.client.get(reverse("emprestimos")).status_code, 200)  # continua logado
+
+    def test_precisa_estar_logado(self):
+        self.assertEqual(self.client.get(reverse("alterar_senha")).status_code, 302)

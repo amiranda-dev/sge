@@ -1,0 +1,54 @@
+{% extends "livro/painel/base_painel.html" %}
+{% block title %}Alunos{% endblock %}
+{% block painel %}
+<form class="row g-2 mb-3" method="get">
+  <div class="col-md-8"><input class="form-control form-control-sm" type="search" name="q" value="{{ q }}"
+       placeholder="Buscar por nome, e-mail, matrícula ou turma…" aria-label="Buscar aluno"></div>
+  <div class="col-md-4 d-flex gap-1">
+    <button class="btn btn-primary btn-sm flex-fill" type="submit">Buscar</button>
+    {% if q %}<a class="btn btn-outline-secondary btn-sm" href="{% url 'painel_alunos' %}" title="Limpar busca">✕</a>{% endif %}
+  </div>
+</form>
+
+<div class="d-flex justify-content-between align-items-center mb-2">
+  <span class="small text-muted">{{ pagina.paginator.count }} aluno(s)</span>
+  {% if perms.usuarios.add_usuario %}<a class="btn btn-success btn-sm" href="{% url 'painel_aluno_novo' %}">+ Cadastrar aluno</a>{% endif %}
+</div>
+
+<div class="table-responsive card shadow-sm">
+<table class="table table-sm table-hover align-middle mb-0">
+  <thead class="table-light"><tr>
+    <th>Nome</th><th>Série/Turma</th><th>Matrícula</th><th>E-mail</th><th>Livros agora</th><th class="text-end">Ações</th>
+  </tr></thead>
+  <tbody>
+  {% for a in pagina %}
+    <tr class="{% if not a.is_active %}text-muted{% endif %}">
+      <td>{{ a.nome }}{% if not a.is_active %} <span class="badge text-bg-secondary">desativado</span>{% endif %}</td>
+      <td class="small">{{ a.serie_turma_curta|default:"—" }}</td>
+      <td class="small">{{ a.matricula|default:"—" }}</td>
+      <td class="small">{{ a.email }}</td>
+      <td>{% if a.com_livro %}<a class="badge text-bg-warning text-decoration-none" href="{% url 'painel_emprestimos' %}?q={{ a.email|urlencode }}">{{ a.com_livro }}</a>{% else %}<span class="small text-muted">0</span>{% endif %}</td>
+      <td class="text-end text-nowrap">
+        {% if perms.usuarios.change_usuario %}<a class="btn btn-outline-primary btn-sm" href="{% url 'painel_aluno_editar' a.pk %}">Editar</a>{% endif %}
+      </td>
+    </tr>
+  {% empty %}
+    <tr><td colspan="6" class="text-center text-muted py-4">
+      {% if q %}Nenhum aluno encontrado para “{{ q }}”.{% else %}Nenhum aluno cadastrado ainda.{% endif %}
+    </td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+
+{% if pagina.has_other_pages %}
+<nav class="mt-3" aria-label="Páginas">
+  <ul class="pagination pagination-sm justify-content-center">
+    {% if pagina.has_previous %}<li class="page-item"><a class="page-link" href="?q={{ q|urlencode }}&pagina={{ pagina.previous_page_number }}">‹ Anterior</a></li>{% endif %}
+    <li class="page-item disabled"><span class="page-link">Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span></li>
+    {% if pagina.has_next %}<li class="page-item"><a class="page-link" href="?q={{ q|urlencode }}&pagina={{ pagina.next_page_number }}">Próxima ›</a></li>{% endif %}
+  </ul>
+</nav>
+{% endif %}
+<p class="small text-muted mt-3 mb-0">O aluno também pode criar a própria conta em “Criar conta”, na tela de login.</p>
+{% endblock %}

@@ -1,3 +1,5 @@
+from datetime import timedelta
+
 from django.conf import settings
 from django.db import models
 from django.utils import timezone
@@ -129,6 +131,14 @@ class Emprestimo(models.Model):
     def renovacoes_restantes(self):
         return max(self.MAX_RENOVACOES - self.renovacoes, 0)
 
+    @property
+    def renovacao_liberada_em(self):
+        """Primeiro dia em que o aluno pode renovar (RENOVACAO_LIBERA_DIAS_ANTES antes do prazo)."""
+        if self.data_prevista is None:
+            return None
+        dias = getattr(settings, "RENOVACAO_LIBERA_DIAS_ANTES", 1)
+        return timezone.localtime(self.data_prevista).date() - timedelta(days=dias)
+
     def motivo_nao_renova(self):
         """Por que não pode renovar (ou None se pode)."""
         if self.finalizado:
@@ -137,14 +147,21 @@ class Emprestimo(models.Model):
             return "Livro em atraso não pode ser renovado. Devolva-o ao bibliotecário."
         if self.renovacoes >= self.MAX_RENOVACOES:
             return f"Você já renovou este livro {self.MAX_RENOVACOES} vezes (o máximo)."
+        libera = self.renovacao_liberada_em
+        if libera and timezone.localdate() < libera:
+            dias = getattr(settings, "RENOVACAO_LIBERA_DIAS_ANTES", 1)
+            quando = "no último dia do prazo" if dias == 0 else (
+                "1 dia antes do prazo" if dias == 1 else f"{dias} dias antes do prazo")
+            return (f"A renovação fica liberada a partir de {libera:%d/%m} ({quando}). "
+                    "Você vai receber um e-mail lembrando.")
         return None
 
     def renovar(self):
-        """Novo prazo = hoje + 7 dias (em dia útil), nunca antes do prazo atual. Zera os lembretes."""
-        novo = calcular_prazo(timezone.now())
-        if self.data_prevista and novo < self.data_prevista:
-            novo = self.data_prevista
-        self.data_prevista = novo
+        """Novo prazo = prazo atual + 7 dias (em dia útil). Zera os lembretes.
+        Assim cada renovação sempre ganha 7 dias, mesmo se feita no dia do empréstimo.
+        (Sem prazo registrado, conta a partir de hoje.)"""
+        base = self.data_prevista if self.data_prevista and self.data_prevista > timezone.now() else timezone.now()
+        self.data_prevista = calcular_prazo(base)
         self.renovacoes += 1
         self.lembrete_enviado = self.lembrete_dia_enviado = self.atraso_enviado = False
         self.save(update_fields=["data_prevista", "renovacoes", "lembrete_enviado",

@@ -1,8 +1,10 @@
 """E-mails do sistema. Uma falha de envio nunca deve impedir o cadastro ou o empréstimo."""
 import logging
+import threading
 
 from django.conf import settings
 from django.core.mail import send_mail
+from django.db import connections
 from django.utils import timezone
 from django.utils.formats import date_format
 
@@ -25,6 +27,25 @@ def _enviar(assunto, corpo, usuario):
         return False
 
 
+def agendar(funcao, *args):
+    """Envia o e-mail SEM fazer a tela esperar (o login no Gmail leva de 2 a 4 s).
+
+    Com EMAIL_EM_SEGUNDO_PLANO ligado, o e-mail sai numa thread separada logo depois da resposta,
+    e devolve True (uma falha fica registrada no log). Desligado (testes), envia na hora e devolve
+    o resultado real. O comando enviar_lembretes NÃO usa isto: ele precisa saber se o envio deu certo."""
+    if not getattr(settings, "EMAIL_EM_SEGUNDO_PLANO", False):
+        return funcao(*args)
+
+    def tarefa():
+        try:
+            funcao(*args)
+        finally:
+            connections.close_all()  # a thread pode ter aberto conexão com o banco
+
+    threading.Thread(target=tarefa, name="envio-email").start()
+    return True
+
+
 def enviar_boas_vindas(usuario):
     return _enviar(
         "Cadastro realizado",
@@ -34,21 +55,37 @@ def enviar_boas_vindas(usuario):
     )
 
 
+def enviar_conta_criada(usuario):
+    """Conta criada pelo bibliotecário. A senha NÃO vai no e-mail: o bibliotecário informa pessoalmente."""
+    return _enviar(
+        "Sua conta foi criada",
+        f"Olá, {usuario.nome}!\n\nO bibliotecário criou sua conta no site da biblioteca.\n\n"
+        f"Para entrar, use o e-mail {usuario.email} e a senha que o bibliotecário informou a você.\n"
+        "Depois de entrar, troque a senha em Menu → Alterar senha.\n\n"
+        "No site você consulta o acervo, acompanha seus empréstimos e renova os livros.",
+        usuario,
+    )
+
+
 def enviar_emprestimo(emp):
     return _enviar(
         "Empréstimo registrado",
         f"Olá, {emp.usuario.nome}!\n\nFoi registrado o empréstimo do livro “{emp.livro.nome}” "
         f"em {_data(emp.data_emprestimo)}.\n\nData de devolução: {_data(emp.data_prevista)}.\n\n"
-        "Leve o livro ao bibliotecário até essa data.",
+        "Leve o livro ao bibliotecário até essa data." + _renovar_txt(emp),
         emp.usuario,
     )
 
 
 def _renovar_txt(emp):
-    if emp.renovacoes_restantes:
-        return (f"\n\nSe precisar de mais tempo, você pode renovar pelo site em “Meus empréstimos” "
-                f"(restam {emp.renovacoes_restantes} renovação(ões)).")
-    return "\n\nVocê já usou todas as renovações deste empréstimo."
+    if not emp.renovacoes_restantes:
+        return "\n\nVocê já usou todas as renovações deste empréstimo."
+    restam = f"restam {emp.renovacoes_restantes} renovação(ões)"
+    if emp.motivo_nao_renova() is None:
+        return (f"\n\nSe precisar de mais tempo, você pode renovar pelo site em “Meus empréstimos” ({restam}).")
+    libera = emp.renovacao_liberada_em
+    return (f"\n\nSe precisar de mais tempo, a renovação pelo site (“Meus empréstimos”) fica liberada "
+            f"a partir de {libera:%d/%m} ({restam}).")
 
 
 def enviar_lembrete(emp, hoje=False):

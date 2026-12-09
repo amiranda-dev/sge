@@ -2,6 +2,7 @@
 from django import forms
 
 from . import isbn as isbn_api
+from .imagens import reduzir_capa
 from .models import Categoria, Livro
 from .views import _uid
 
@@ -60,6 +61,16 @@ class LivroForm(forms.ModelForm):
         if not isbn:
             raise forms.ValidationError("ISBN inválido. Confira os números (o último dígito é de verificação).")
         return isbn
+
+    def clean_img(self):
+        img = self.cleaned_data.get("img")
+        # Só mexe em foto NOVA enviada agora (a capa já salva fica como está).
+        if img and hasattr(img, "content_type"):
+            menor = reduzir_capa(img, img.name)
+            if menor is None:
+                raise forms.ValidationError("Não foi possível ler esta imagem. Envie uma foto JPG ou PNG.")
+            return menor
+        return img
 
     def clean_idtag(self):
         bruto = (self.cleaned_data.get("idtag") or "").strip()

@@ -25,10 +25,11 @@ def _uid(valor):
     return uid if UID_RE.match(uid) else None
 
 
-def _alunos():
-    """Contas de aluno: ativas, sem acesso de administrador e fora do grupo Bibliotecário."""
-    return (Usuario.objects.filter(is_staff=False, is_superuser=False, is_active=True)
-            .exclude(groups__name="Bibliotecário"))
+def _alunos(so_ativos=True):
+    """Contas de aluno: sem acesso de administrador e fora do grupo Bibliotecário
+    (por padrão, só as ativas)."""
+    contas = Usuario.objects.filter(is_staff=False, is_superuser=False).exclude(groups__name="Bibliotecário")
+    return contas.filter(is_active=True) if so_ativos else contas
 
 
 def _id(valor):
@@ -124,7 +125,7 @@ def renovar(request, pk):
     nova = timezone.localtime(emp.data_prevista).strftime("%d/%m/%Y")
     messages.success(request, f"“{emp.livro.nome}” renovado! Novo prazo: {nova} "
                               f"({emp.renovacoes} de {emp.MAX_RENOVACOES} renovações).")
-    if not emails.enviar_renovacao(emp):
+    if not emails.agendar(emails.enviar_renovacao, emp):
         messages.warning(request, "O e-mail de confirmação não pôde ser enviado.")
     return redirect("emprestimos")
 
@@ -220,7 +221,7 @@ def api_balcao(request):
             mensagem = f"“{livro.nome}” devolvido por {emp.usuario.nome}."
 
     # O e-mail sai depois de gravar; se falhar, o empréstimo continua registrado.
-    if acao == "emprestimo" and not emails.enviar_emprestimo(emp):
+    if acao == "emprestimo" and not emails.agendar(emails.enviar_emprestimo, emp):
         aviso = "O e-mail para o aluno não pôde ser enviado."
     # Mensagem que aparece no Painel, para onde o navegador vai depois de registrar.
     messages.success(request, mensagem)

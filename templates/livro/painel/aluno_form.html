@@ -1,0 +1,71 @@
+{% extends "livro/painel/base_painel.html" %}
+{% block title %}{% if aluno %}Editar aluno{% else %}Cadastrar aluno{% endif %}{% endblock %}
+{% block painel %}
+<h5 class="mb-3">{% if aluno %}Editar “{{ aluno.nome }}”{% else %}Cadastrar aluno{% endif %}</h5>
+{% if form.non_field_errors %}<div class="alert alert-danger py-2">{{ form.non_field_errors.0 }}</div>{% endif %}
+{% if form.errors %}<div class="alert alert-danger py-2">Confira os campos marcados em vermelho.</div>{% endif %}
+
+<form method="post" class="card shadow-sm" style="max-width:640px" novalidate><div class="card-body">
+  {% csrf_token %}
+  {% include "livro/painel/_campo.html" with campo=form.nome %}
+  {% include "livro/painel/_campo.html" with campo=form.email %}
+
+  <div class="row">
+    <div class="col-sm-5">{% include "livro/painel/_campo.html" with campo=form.matricula %}</div>
+    <div class="col-sm-4">
+      <fieldset class="mb-3">
+        <legend class="form-label small fw-semibold mb-1">{{ form.serie.label }} <span class="text-danger">*</span></legend>
+        <div class="btn-group w-100" role="group">
+          {% for opcao in form.serie %}
+            <input type="radio" class="btn-check" name="{{ opcao.data.name }}" id="{{ opcao.id_for_label }}"
+                   value="{{ opcao.data.value }}" autocomplete="off" {% if opcao.data.selected %}checked{% endif %}>
+            <label class="btn btn-outline-primary btn-sm" for="{{ opcao.id_for_label }}">{{ opcao.choice_label }}</label>
+          {% endfor %}
+        </div>
+        {% for e in form.serie.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
+      </fieldset>
+    </div>
+    <div class="col-sm-3">{% include "livro/painel/_campo.html" with campo=form.turma %}</div>
+  </div>
+
+  <div class="p-3 rounded border mb-3" style="background:var(--ceti-mostarda-claro)">
+    {% include "livro/painel/_campo.html" with campo=form.senha %}
+    <button type="button" class="btn btn-outline-secondary btn-sm" id="btn-gerar-senha">🎲 Gerar senha fácil de ditar</button>
+    <span class="small ms-2 fw-semibold" id="senha-gerada" aria-live="polite"></span>
+  </div>
+
+  {% if form.is_active %}
+  <div class="form-check mb-3">
+    {{ form.is_active }}
+    <label class="form-check-label small" for="{{ form.is_active.id_for_label }}">{{ form.is_active.label }}</label>
+    <div class="form-text">Desmarque se o aluno saiu da escola. O histórico de empréstimos é mantido.</div>
+  </div>
+  {% endif %}
+
+  <div class="d-flex flex-wrap gap-2">
+    <button class="btn btn-success" type="submit">Salvar</button>
+    {% if not aluno %}<button class="btn btn-outline-success" type="submit" name="salvar_e_novo">Salvar e cadastrar outro</button>{% endif %}
+    <a class="btn btn-outline-secondary" href="{% url 'painel_alunos' %}">Cancelar</a>
+  </div>
+</div></form>
+{% endblock %}
+{% block scripts %}
+<script>
+  document.querySelectorAll("form input[type=text], form input[type=email], form input[type=password]")
+    .forEach((i) => i.classList.add("form-control"));
+  document.querySelectorAll("form input[type=checkbox]").forEach((i) => i.classList.add("form-check-input"));
+  const turma = document.getElementById("{{ form.turma.id_for_label }}");
+  if (turma) turma.addEventListener("input", () => { turma.value = turma.value.toUpperCase(); });
+
+  // Senha aleatória fácil de ditar (sem letras que confundem, como l/1 e O/0).
+  // Ela aparece na tela para o bibliotecário informar ao aluno; só é gravada ao salvar.
+  document.getElementById("btn-gerar-senha").addEventListener("click", () => {
+    const letras = "abcdefghjkmnpqrstuvwxyz", numeros = "23456789";
+    const sorteio = (txt, n) => Array.from(crypto.getRandomValues(new Uint32Array(n)), (v) => txt[v % txt.length]).join("");
+    const senha = sorteio(letras, 4) + "-" + sorteio(numeros, 4) + "-" + sorteio(letras, 4);
+    const campo = document.getElementById("{{ form.senha.id_for_label }}");
+    campo.value = senha;
+    document.getElementById("senha-gerada").textContent = "Senha: " + senha + " (anote e informe ao aluno)";
+  });
+</script>
+{% endblock %}

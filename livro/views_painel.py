@@ -3,7 +3,6 @@ sem precisar do /admin (que fica só para o técnico)."""
 from functools import wraps
 
 from django.contrib import messages
-from django.core.files.base import ContentFile
 from django.core.paginator import Paginator
 from django.http import JsonResponse
 from django.contrib.auth.decorators import login_required
@@ -12,9 +11,14 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
+from usuarios.forms import AlunoPainelForm
+
+from . import emails
 from . import isbn as isbn_api
+from .imagens import reduzir_capa
 from .forms import CategoriaForm, LivroForm
 from .models import Categoria, Emprestimo, Livro
+from .views import _alunos
 
 
 def exige_perm(perm):
@@ -84,9 +88,9 @@ def _salvar_livro(request, livro=None):
         salvo = form.save()
         # Capa pelo ISBN: só se o bibliotecário marcou e não enviou uma foto própria.
         if form.cleaned_data.get("usar_capa_isbn") and salvo.isbn and not request.FILES.get("img"):
-            capa = isbn_api.baixar_capa(salvo.isbn)
+            capa = reduzir_capa(isbn_api.baixar_capa(salvo.isbn) or b"", f"isbn_{salvo.isbn}.jpg")
             if capa:
-                salvo.img.save(f"isbn_{salvo.isbn}.jpg", ContentFile(capa), save=True)
+                salvo.img.save(capa.name, capa, save=True)
             else:
                 messages.warning(request, "Não foi possível baixar a capa pelo ISBN. Envie uma foto da capa.")
         messages.success(request, f"Livro “{salvo.nome}” {'atualizado' if livro else 'cadastrado'} com sucesso.")
@@ -202,6 +206,51 @@ def emprestimos(request):
         "aba": "emprestimos", "pagina": pagina, "q": q, "situacao": situacao,
         "situacoes": SITUACOES_EMPRESTIMO, "contagem": contagem,
     })
+
+
+# --------------------------------------------------------------------------
+# Alunos: o bibliotecário cadastra a conta; o aluno entra com e-mail e senha
+# --------------------------------------------------------------------------
+
+@exige_perm("usuarios.view_usuario")
+def alunos(request):
+    q = request.GET.get("q", "").strip()
+    lista = _alunos(so_ativos=False).annotate(
+        com_livro=Count("emprestimos", filter=Q(emprestimos__data_devolucao__isnull=True)))
+    if q:
+        lista = lista.filter(Q(nome__icontains=q) | Q(email__icontains=q) | Q(matricula__icontains=q)
+                             | Q(turma__iexact=q))
+    pagina = Paginator(lista.order_by("-is_active", "nome"), 30).get_page(request.GET.get("pagina"))
+    return render(request, "livro/painel/alunos.html", {"aba": "alunos", "pagina": pagina, "q": q})
+
+
+@exige_perm("usuarios.add_usuario")
+def aluno_novo(request):
+    form = AlunoPainelForm(request.POST or None)
+    if request.method == "POST" and form.is_valid():
+        aluno = form.save()
+        messages.success(request, f"Aluno “{aluno.nome}” cadastrado. Ele entra no site com o e-mail "
+                                  f"{aluno.email} e a senha inicial que você definiu.")
+        if not emails.agendar(emails.enviar_conta_criada, aluno):
+            messages.warning(request, "O e-mail de boas-vindas não pôde ser enviado.")
+        if "salvar_e_novo" in request.POST:
+            return redirect("painel_aluno_novo")
+        return redirect("painel_alunos")
+    return render(request, "livro/painel/aluno_form.html", {"aba": "alunos", "form": form})
+
+
+@exige_perm("usuarios.change_usuario")
+def aluno_editar(request, pk):
+    aluno = get_object_or_404(_alunos(so_ativos=False), pk=pk)  # nunca edita bibliotecário/admin por aqui
+    form = AlunoPainelForm(request.POST or None, instance=aluno)
+    if request.method == "POST" and form.is_valid():
+        form.save()
+        msg = f"Dados de “{aluno.nome}” atualizados."
+        if form.cleaned_data.get("senha"):
+            msg += " Senha alterada: informe a nova senha ao aluno."
+        messages.success(request, msg)
+        return redirect("painel_alunos")
+    return render(request, "livro/painel/aluno_form.html", {"aba": "alunos", "form": form, "aluno": aluno})
 
 
 # --------------------------------------------------------------------------

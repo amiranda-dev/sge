@@ -16,7 +16,7 @@
 - Quem registra empréstimo e devolução é o bibliotecário, na tela Balcão, lendo a etiqueta do livro.
 - Não existe autoatendimento.
 - Prazo padrão de empréstimo: 7 dias (PRAZO_EMPRESTIMO_DIAS em sge/settings.py). Se cair em sábado, domingo ou feriado, vai para o próximo dia útil (livro/prazos.py; feriados extras em FERIADOS_EXTRAS). Vale até o fim do dia.
-- O aluno pode renovar pelo site (Meus empréstimos) no máximo 4 vezes; livro atrasado não renova. Novo prazo = data da renovação + 7 dias (dia útil).
+- O aluno pode renovar pelo site (Meus empréstimos) no máximo 4 vezes; livro atrasado não renova. A renovação só fica liberada a partir da véspera do prazo até o fim do último dia (RENOVACAO_LIBERA_DIAS_ANTES = 1 em sge/settings.py). Novo prazo = prazo atual + 7 dias (dia útil).
 - O sistema envia e-mail ao aluno no cadastro, no empréstimo, na renovação, no lembrete (1 dia antes e no dia) e no atraso.
 
 ## Estrutura do código
@@ -30,6 +30,7 @@
 - Aplicar migrações: python manage.py migrate
 - Criar administrador: python manage.py createsuperuser
 - Rodar os testes: python manage.py test
+- Reduzir capas antigas: python manage.py otimizar_capas (simula; --aplicar grava; as novas já são reduzidas ao salvar)
 - Enviar lembretes: python manage.py enviar_lembretes (rodar 1 vez por dia; no Windows, agendar o lembretes.bat)
 
 ## Cuidados

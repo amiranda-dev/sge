@@ -36,6 +36,7 @@
           <li><a class="dropdown-item" href="{% url 'emprestimos' %}">Meus empréstimos</a></li>
           {% if e_bibliotecario %}<li><a class="dropdown-item" href="{% url 'balcao' %}">Balcão (empréstimo e devolução)</a></li>{% endif %}
           {% if perms.livro.view_livro %}<li><a class="dropdown-item" href="{% url 'painel' %}">Painel do bibliotecário</a></li>{% endif %}
+          <li><a class="dropdown-item" href="{% url 'alterar_senha' %}">Alterar senha</a></li>
           {% if user.is_superuser %}<li><a class="dropdown-item small text-muted" href="{% url 'admin:index' %}">Administração (técnico)</a></li>{% endif %}
           <li>
             <form method="post" action="{% url 'sair' %}">{% csrf_token %}

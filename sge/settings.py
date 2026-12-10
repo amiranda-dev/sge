@@ -42,6 +42,12 @@ DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"
 
 # Ex.: DJANGO_ALLOWED_HOSTS="meusite.vercel.app,localhost" (".vercel.app" aceita qualquer endereço da Vercel)
 ALLOWED_HOSTS = [h.strip() for h in os.environ.get("DJANGO_ALLOWED_HOSTS", "").split(",") if h.strip()]
+if NA_VERCEL:
+    # Na Vercel, aceita sozinho os endereços .vercel.app e os que a própria Vercel informa
+    # (assim o site abre mesmo se a variável DJANGO_ALLOWED_HOSTS faltar ou tiver erro de digitação).
+    ALLOWED_HOSTS += [".vercel.app"] + [
+        h for h in (os.environ.get("VERCEL_URL"), os.environ.get("VERCEL_BRANCH_URL"),
+                    os.environ.get("VERCEL_PROJECT_PRODUCTION_URL")) if h]
 
 # Endereços https que podem enviar formulários (login, empréstimo...). Na Vercel: https://*.vercel.app
 CSRF_TRUSTED_ORIGINS = [h.strip() for h in os.environ.get(

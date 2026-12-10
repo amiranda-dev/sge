@@ -29,7 +29,6 @@
         {% for e in form.serie.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
       </fieldset>
 
-      {% include "usuarios/_campo.html" with campo=form.turma %}
 
       <h6 class="text-uppercase small fw-bold mt-4 mb-2" style="color:var(--ceti-verde);letter-spacing:.5px">Acesso</h6>
       {% include "usuarios/_campo.html" with campo=form.senha %}
@@ -45,7 +44,5 @@
   document.querySelectorAll("form input[type=text], form input[type=email], form input[type=password]")
     .forEach((i) => i.classList.add("form-control"));
   // Turma sempre em maiúscula enquanto digita.
-  const turma = document.getElementById("{{ form.turma.id_for_label }}");
-  if (turma) turma.addEventListener("input", () => { turma.value = turma.value.toUpperCase(); });
 </script>
 {% endblock %}

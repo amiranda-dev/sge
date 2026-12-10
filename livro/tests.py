@@ -481,19 +481,19 @@ class DadosEscolaresTests(BaseTestCase):
         d.update(extra)
         return d
 
-    def test_cadastro_salva_matricula_serie_e_turma(self):
+    def test_cadastro_salva_matricula_e_serie_sem_turma(self):
         r = self.client.post(reverse("cadastro"), self.dados())
         self.assertRedirects(r, reverse("login"))
         u = Usuario.objects.get(email="caio@ceti.br")
-        self.assertEqual((u.matricula, u.serie, u.turma), ("2024010", "3", "A"))
-        self.assertEqual(u.serie_turma, "3ª série · Turma A")
-        self.assertEqual(u.serie_turma_curta, "3ª A")
+        self.assertEqual((u.matricula, u.serie, u.turma), ("2024010", "3", ""))  # turma enviada é ignorada
+        self.assertEqual(u.serie_turma, "3ª série")
+        self.assertEqual(u.serie_turma_curta, "3ª")
 
     def test_campos_escolares_sao_obrigatorios(self):
         r = self.client.post(reverse("cadastro"), self.dados(matricula="", serie="", turma=""))
         self.assertEqual(r.status_code, 200)
         self.assertFalse(Usuario.objects.filter(email="caio@ceti.br").exists())
-        self.assertEqual(len(r.context["form"].errors), 3)
+        self.assertEqual(set(r.context["form"].errors), {"matricula", "serie"})
 
     def test_matricula_repetida_ou_invalida_e_serie_invalida(self):
         self.client.post(reverse("cadastro"), self.dados())
@@ -504,16 +504,17 @@ class DadosEscolaresTests(BaseTestCase):
         r = self.client.post(reverse("cadastro"), self.dados(email="y@ceti.br", matricula="999", serie="9"))
         self.assertIn("serie", r.context["form"].errors)
 
-    def test_topo_mostra_serie_e_turma_e_balcao_mostra_matricula(self):
+    def test_topo_mostra_serie_e_balcao_mostra_matricula(self):
         self.aluno.matricula, self.aluno.serie, self.aluno.turma = "2024099", "1", "c"
         self.aluno.save()
         self.entrar("aluno@ceti.br")
         r = self.client.get(reverse("home"))
-        self.assertContains(r, "1ª série · Turma C")
+        self.assertContains(r, "1ª série")
+        self.assertNotContains(r, "Turma C")
         self.assertNotContains(r, "2024099")  # matrícula não aparece no topo
         self.client.logout()
         self.entrar("bib@ceti.br")
-        self.assertContains(self.client.get(reverse("balcao")), "Aluno Teste — 1ª C — mat. 2024099")
+        self.assertContains(self.client.get(reverse("balcao")), "Aluno Teste — 1ª — mat. 2024099")
 
     def test_bibliotecario_e_usuarios_antigos_sem_dados_escolares(self):
         self.entrar("bib@ceti.br")
@@ -782,7 +783,7 @@ class PainelAlunosTests(BaseTestCase):
         self.assertRedirects(r, reverse("painel_alunos"))
         self.assertContains(r, "Carla Lima")
         carla = Usuario.objects.get(email="carla@ceti.br")
-        self.assertEqual((carla.serie, carla.turma, carla.is_active, carla.is_staff), ("3", "C", True, False))
+        self.assertEqual((carla.serie, carla.is_active, carla.is_staff), ("3", True, False))
         # e-mail avisa da conta, mas NÃO leva a senha
         self.assertEqual(mail.outbox[0].to, ["carla@ceti.br"])
         self.assertIn("Sua conta foi criada", mail.outbox[0].subject)
@@ -830,7 +831,6 @@ class PainelAlunosTests(BaseTestCase):
         self.entrar("bib@ceti.br")
         pega = lambda q: [a.nome for a in self.client.get(reverse("painel_alunos"), {"q": q}).context["pagina"]]
         self.assertEqual(pega("9999"), ["Zeca"])
-        self.assertEqual(pega("q"), ["Zeca"])          # turma exata
         self.assertNotIn("Bibliotecária", pega(""))
 
 
@@ -901,4 +901,27 @@ class ManterConectadoTests(BaseTestCase):
         self.assertContains(r, 'name="manter_conectado"')
         self.assertContains(r, "Manter conectado por 7 dias")
         self.assertContains(r, "deixe desmarcado e clique em <strong>Sair</strong>")
+
+
+class SenhaFacilTests(BaseTestCase):
+    """As senhas do botão “Gerar senha fácil” (palavra + 4 números) passam nas regras de senha."""
+
+    def test_todas_as_palavras_geram_senha_valida(self):
+        import re
+        from django.contrib.auth.password_validation import validate_password
+        self.entrar("bib@ceti.br")
+        html = self.client.get(reverse("painel_aluno_novo")).content.decode()
+        lista = re.search(r"const PALAVRAS = \[(.*?)\];", html, re.S).group(1)
+        palavras = re.findall(r'"([a-z]+)"', lista)
+        self.assertGreaterEqual(len(palavras), 30)
+        aluno = Usuario(nome="Carla Lima", email="carla@ceti.br")
+        for palavra in palavras:
+            for numeros in ("2345", "9876"):
+                validate_password(palavra + numeros, user=aluno)  # erro = falha do teste
+
+    def test_formulario_nao_pede_turma(self):
+        self.entrar("bib@ceti.br")
+        r = self.client.get(reverse("painel_aluno_novo"))
+        self.assertNotIn("turma", r.context["form"].fields)
+        self.assertNotContains(r, 'name="turma"')
 

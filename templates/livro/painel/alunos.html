@@ -3,7 +3,7 @@
 {% block painel %}
 <form class="row g-2 mb-3" method="get">
   <div class="col-md-8"><input class="form-control form-control-sm" type="search" name="q" value="{{ q }}"
-       placeholder="Buscar por nome, e-mail, matrícula ou turma…" aria-label="Buscar aluno"></div>
+       placeholder="Buscar por nome, e-mail ou matrícula…" aria-label="Buscar aluno"></div>
   <div class="col-md-4 d-flex gap-1">
     <button class="btn btn-primary btn-sm flex-fill" type="submit">Buscar</button>
     {% if q %}<a class="btn btn-outline-secondary btn-sm" href="{% url 'painel_alunos' %}" title="Limpar busca">✕</a>{% endif %}
@@ -50,5 +50,5 @@
   </ul>
 </nav>
 {% endif %}
-<p class="small text-muted mt-3 mb-0">Só o bibliotecário cria contas de alunos. Cadastre o aluno com os dados que ele informar (nome, e-mail, matrícula, série e turma) e combine com ele a senha inicial; depois ele pode trocá-la em Menu → Alterar senha.</p>
+<p class="small text-muted mt-3 mb-0">Só o bibliotecário cria contas de alunos. Cadastre o aluno com os dados que ele informar (nome, e-mail, matrícula e série) e combine com ele a senha inicial; depois ele pode trocá-la em Menu → Alterar senha.</p>
 {% endblock %}

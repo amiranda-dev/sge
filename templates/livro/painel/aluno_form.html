@@ -25,12 +25,11 @@
         {% for e in form.serie.errors %}<div class="text-danger small">{{ e }}</div>{% endfor %}
       </fieldset>
     </div>
-    <div class="col-sm-3">{% include "livro/painel/_campo.html" with campo=form.turma %}</div>
   </div>
 
   <div class="p-3 rounded border mb-3" style="background:var(--ceti-mostarda-claro)">
     {% include "livro/painel/_campo.html" with campo=form.senha %}
-    <button type="button" class="btn btn-outline-secondary btn-sm" id="btn-gerar-senha">🎲 Gerar senha fácil de ditar</button>
+    <button type="button" class="btn btn-outline-secondary btn-sm" id="btn-gerar-senha">🎲 Gerar senha fácil</button>
     <span class="small ms-2 fw-semibold" id="senha-gerada" aria-live="polite"></span>
   </div>
 
@@ -54,18 +53,22 @@
   document.querySelectorAll("form input[type=text], form input[type=email], form input[type=password]")
     .forEach((i) => i.classList.add("form-control"));
   document.querySelectorAll("form input[type=checkbox]").forEach((i) => i.classList.add("form-check-input"));
-  const turma = document.getElementById("{{ form.turma.id_for_label }}");
-  if (turma) turma.addEventListener("input", () => { turma.value = turma.value.toUpperCase(); });
 
-  // Senha aleatória fácil de ditar (sem letras que confundem, como l/1 e O/0).
-  // Ela aparece na tela para o bibliotecário informar ao aluno; só é gravada ao salvar.
+  // Senha inicial fácil de anotar: uma palavra simples + 4 números (ex.: girafa4827).
+  // Sem 0 e 1, que se confundem com O e l. O aluno troca depois em Menu → Alterar senha.
+  // Ela aparece na tela para o bibliotecário entregar ao aluno; só é gravada ao salvar.
+  const PALAVRAS = ["livro", "lapis", "caderno", "escola", "janela", "estrela", "planeta", "girafa",
+    "tomate", "banana", "cidade", "viagem", "musica", "papel", "jardim", "camelo", "foguete", "tesouro",
+    "cometa", "pipoca", "sorvete", "panela", "tucano", "coruja", "cavalo", "boneca", "chuva", "nuvem",
+    "areia", "praia", "abacaxi", "laranja", "melancia", "violao", "tambor", "bicicleta", "moinho", "ponte"];
   document.getElementById("btn-gerar-senha").addEventListener("click", () => {
-    const letras = "abcdefghjkmnpqrstuvwxyz", numeros = "23456789";
-    const sorteio = (txt, n) => Array.from(crypto.getRandomValues(new Uint32Array(n)), (v) => txt[v % txt.length]).join("");
-    const senha = sorteio(letras, 4) + "-" + sorteio(numeros, 4) + "-" + sorteio(letras, 4);
+    const [a, b, c, d, e] = crypto.getRandomValues(new Uint32Array(5));
+    const numeros = [b, c, d, e].map((v) => "23456789"[v % 8]).join("");
+    const senha = PALAVRAS[a % PALAVRAS.length] + numeros;
     const campo = document.getElementById("{{ form.senha.id_for_label }}");
+    campo.type = "text";  // mostra a senha para o bibliotecário conferir
     campo.value = senha;
-    document.getElementById("senha-gerada").textContent = "Senha: " + senha + " (anote e informe ao aluno)";
+    document.getElementById("senha-gerada").textContent = "Senha: " + senha + " (anote e entregue ao aluno; ele pode trocar depois)";
   });
 </script>
 {% endblock %}

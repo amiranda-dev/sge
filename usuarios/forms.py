@@ -14,21 +14,20 @@ class CadastroForm(forms.ModelForm):
 
     class Meta:
         model = Usuario
-        fields = ["nome", "email", "matricula", "serie", "turma"]
+        fields = ["nome", "email", "matricula", "serie"]
         labels = {"nome": "Nome completo", "email": "E-mail"}
         widgets = {
             "nome": forms.TextInput(attrs={"placeholder": "Nome..."}),
             "email": forms.EmailInput(attrs={"placeholder": "E-mail..."}),
             "matricula": forms.TextInput(attrs={"placeholder": "ex.: 2024001", "autocomplete": "off"}),
             "serie": forms.RadioSelect,
-            "turma": forms.TextInput(attrs={"placeholder": "ex.: A", "maxlength": 10}),
         }
         error_messages = {"matricula": {"unique": "Esta matrícula já está cadastrada."}}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        # No cadastro do aluno os três dados escolares são obrigatórios.
-        for campo in ("matricula", "serie", "turma"):
+        # No cadastro do aluno, matrícula e série são obrigatórias (a turma não é pedida).
+        for campo in ("matricula", "serie"):
             self.fields[campo].required = True
         self.fields["serie"].choices = Usuario.SERIES  # sem a opção vazia “---------”
 
@@ -37,12 +36,6 @@ class CadastroForm(forms.ModelForm):
         if not re.fullmatch(r"[0-9A-Za-z./-]{3,20}", matricula):
             raise forms.ValidationError("Matrícula inválida. Use só números e letras, sem espaços.")
         return matricula
-
-    def clean_turma(self):
-        turma = self.cleaned_data["turma"].strip().upper()
-        if not re.fullmatch(r"[A-Z0-9]{1,10}", turma):
-            raise forms.ValidationError("Turma inválida. Use só letras e números (ex.: A, B, 01).")
-        return turma
 
     def clean_email(self):
         # Guarda sempre em minúsculo: "Ana@Gmail.com" e "ana@gmail.com" são o mesmo e-mail.

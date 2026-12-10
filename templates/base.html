@@ -28,7 +28,7 @@
     <div class="d-flex align-items-center gap-3 ms-auto flex-shrink-0">
       <span class="navbar-text small text-light d-none d-sm-inline">
         Seja bem-vindo(a), {{ user.nome }}
-        {% if not e_bibliotecario and user.serie_turma %}<span class="badge selo-perfil ms-1" title="Série e turma">{{ user.serie_turma }}</span>{% endif %}
+        {% if not e_bibliotecario and user.serie_turma %}<span class="badge selo-perfil ms-1" title="Série">{{ user.serie_turma }}</span>{% endif %}
       </span>
       <div class="dropdown">
         <button class="btn btn-warning btn-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">Menu</button>

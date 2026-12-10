@@ -7,12 +7,12 @@ from .models import Usuario
 @admin.register(Usuario)
 class UsuarioAdmin(UserAdmin):
     ordering = ("nome",)
-    list_display = ("nome", "email", "matricula", "serie", "turma", "is_staff")
-    list_filter = ("serie", "turma", "is_staff")
+    list_display = ("nome", "email", "matricula", "serie", "is_staff")
+    list_filter = ("serie", "is_staff")
     search_fields = ("nome", "email", "matricula", "idtag")
     fieldsets = (
         (None, {"fields": ("idtag", "img", "nome", "email", "password")}),
-        ("Dados escolares", {"fields": ("matricula", "serie", "turma")}),
+        ("Dados escolares", {"fields": ("matricula", "serie")}),
         ("Permissões", {"fields": ("is_active", "is_staff", "is_superuser", "groups", "user_permissions")}),
     )
     add_fieldsets = (

@@ -218,8 +218,7 @@ def alunos(request):
     lista = _alunos(so_ativos=False).annotate(
         com_livro=Count("emprestimos", filter=Q(emprestimos__data_devolucao__isnull=True)))
     if q:
-        lista = lista.filter(Q(nome__icontains=q) | Q(email__icontains=q) | Q(matricula__icontains=q)
-                             | Q(turma__iexact=q))
+        lista = lista.filter(Q(nome__icontains=q) | Q(email__icontains=q) | Q(matricula__icontains=q))
     pagina = Paginator(lista.order_by("-is_active", "nome"), 30).get_page(request.GET.get("pagina"))
     return render(request, "livro/painel/alunos.html", {"aba": "alunos", "pagina": pagina, "q": q})
 

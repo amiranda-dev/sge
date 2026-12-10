@@ -63,22 +63,16 @@ class Usuario(AbstractUser):
         self.turma = (self.turma or "").strip().upper()
         super().save(*args, **kwargs)
 
+    # A turma não é mais pedida nem mostrada (o campo fica no banco só por compatibilidade).
     @property
     def serie_turma(self):
-        """Ex.: “2ª série · Turma B” (vazio se o aluno ainda não informou)."""
-        partes = []
-        if self.serie:
-            partes.append(self.get_serie_display())
-        if self.turma:
-            partes.append(f"Turma {self.turma}")
-        return " · ".join(partes)
+        """Ex.: “2ª série” (vazio se o aluno não tem série)."""
+        return self.get_serie_display() if self.serie else ""
 
     @property
     def serie_turma_curta(self):
-        """Ex.: “2ª B”, usada em listas."""
-        if not (self.serie or self.turma):
-            return ""
-        return f"{self.serie + 'ª' if self.serie else ''} {self.turma}".strip()
+        """Ex.: “2ª”, usada em listas."""
+        return f"{self.serie}ª" if self.serie else ""
 
     def get_full_name(self):
         return self.nome

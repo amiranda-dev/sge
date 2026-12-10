@@ -15,3 +15,6 @@ __pycache__/
 # Logs e configurações locais
 lembretes.log
 .claude/settings.local.json
+
+# Anotações pessoais do TCC (só no computador)
+CONTEXTO_TCC.md

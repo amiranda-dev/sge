@@ -17,7 +17,7 @@
 - Não existe autoatendimento.
 - Prazo padrão de empréstimo: 7 dias (PRAZO_EMPRESTIMO_DIAS em sge/settings.py). Se cair em sábado, domingo ou feriado, vai para o próximo dia útil (livro/prazos.py; feriados extras em FERIADOS_EXTRAS). Vale até o fim do dia.
 - O aluno pode renovar pelo site (Meus empréstimos) no máximo 4 vezes; livro atrasado não renova. A renovação só fica liberada a partir da véspera do prazo até o fim do último dia (RENOVACAO_LIBERA_DIAS_ANTES = 1 em sge/settings.py). Novo prazo = prazo atual + 7 dias (dia útil).
-- O sistema envia e-mail ao aluno no cadastro, no empréstimo, na renovação, no lembrete (1 dia antes e no dia) e no atraso.
+- O sistema envia e-mail ao aluno no cadastro, no empréstimo, na devolução, na renovação, no lembrete (1 dia antes e no dia) e no atraso.
 
 ## Estrutura do código
 - sge/: configurações do Django (settings.py, urls.py).

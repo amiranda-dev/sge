@@ -146,6 +146,33 @@ class BalcaoTests(BaseTestCase):
         # devolver de novo não funciona
         self.assertEqual(operar(self.client, acao="devolucao", uid_livro="5687ebc2").status_code, 409)
 
+    def test_devolucao_envia_email_no_prazo_e_com_atraso(self):
+        self.entrar("bib@ceti.br")
+        operar(self.client, acao="emprestimo", usuario_id=self.aluno.pk, livro_id=self.livro.pk)
+        mail.outbox.clear()
+        operar(self.client, acao="devolucao", uid_livro="5687ebc2")
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, ["aluno@ceti.br"])
+        self.assertIn("Devolução registrada", mail.outbox[0].subject)
+        self.assertIn("“Python 3”", mail.outbox[0].body)
+        self.assertIn("no prazo", mail.outbox[0].body)
+        # segundo empréstimo, devolvido 3 dias depois do prazo
+        operar(self.client, acao="emprestimo", usuario_id=self.aluno.pk, livro_id=self.livro.pk)
+        Emprestimo.objects.filter(data_devolucao__isnull=True).update(
+            data_prevista=fim_do_dia(timezone.localdate() - timedelta(days=3)))
+        mail.outbox.clear()
+        operar(self.client, acao="devolucao", uid_livro="5687ebc2")
+        self.assertIn("Devolvido com 3 dias de atraso", mail.outbox[0].body)
+
+    def test_devolucao_vale_mesmo_se_o_email_falhar(self):
+        self.entrar("bib@ceti.br")
+        operar(self.client, acao="emprestimo", usuario_id=self.aluno.pk, livro_id=self.livro.pk)
+        with mock.patch("livro.emails.send_mail", side_effect=OSError("smtp fora do ar")):
+            r = operar(self.client, acao="devolucao", uid_livro="5687ebc2")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()["aviso"], "O e-mail para o aluno não pôde ser enviado.")
+        self.assertIsNotNone(Emprestimo.objects.get().data_devolucao)
+
     def test_erros_de_entrada(self):
         self.entrar("bib@ceti.br")
         self.assertEqual(operar(self.client, acao="emprestimo", livro_id=self.livro.pk).status_code, 400)  # sem aluno

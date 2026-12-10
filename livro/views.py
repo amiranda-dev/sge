@@ -214,6 +214,7 @@ def api_balcao(request):
             emp = Emprestimo.objects.filter(livro=livro, data_devolucao__isnull=True).first()
             if emp is None:
                 return erro(f"“{livro.nome}” não está emprestado.", 409)
+            emp.livro = livro  # já carregado (evita consulta extra ao montar o e-mail)
             emp.data_devolucao = timezone.now()
             emp.save(update_fields=["data_devolucao"])
             livro.emprestado, livro.usuario = False, None
@@ -221,7 +222,8 @@ def api_balcao(request):
             mensagem = f"“{livro.nome}” devolvido por {emp.usuario.nome}."
 
     # O e-mail sai depois de gravar; se falhar, o empréstimo continua registrado.
-    if acao == "emprestimo" and not emails.agendar(emails.enviar_emprestimo, emp):
+    enviar = emails.enviar_emprestimo if acao == "emprestimo" else emails.enviar_devolucao
+    if not emails.agendar(enviar, emp):
         aviso = "O e-mail para o aluno não pôde ser enviado."
     # Mensagem que aparece no Painel, para onde o navegador vai depois de registrar.
     messages.success(request, mensagem)

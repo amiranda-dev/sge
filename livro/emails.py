@@ -108,6 +108,24 @@ def enviar_renovacao(emp):
     )
 
 
+def enviar_devolucao(emp):
+    """Confirma ao aluno que o bibliotecário recebeu o livro."""
+    quando = timezone.localtime(emp.data_devolucao)
+    atraso = 0
+    if emp.data_prevista:
+        atraso = (quando.date() - timezone.localtime(emp.data_prevista).date()).days
+    situacao = (f"Devolvido com {atraso} dia{'s' if atraso > 1 else ''} de atraso. "
+                "Nas próximas vezes, lembre-se de que é possível renovar pelo site na véspera do prazo."
+                if atraso > 0 else "Devolvido no prazo, obrigado!")
+    return _enviar(
+        "Devolução registrada",
+        f"Olá, {emp.usuario.nome}!\n\nRecebemos o livro “{emp.livro.nome}” em "
+        f"{date_format(quando, 'd/m/Y')} às {quando:%H:%M}.\n\n{situacao}\n\n"
+        "Que tal avaliar o livro? Entre no site, em “Meus empréstimos” → Avaliação.",
+        emp.usuario,
+    )
+
+
 def enviar_atraso(emp):
     return _enviar(
         "Devolução em atraso",

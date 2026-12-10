@@ -20,8 +20,12 @@
       <button class="btn btn-primary w-100" type="submit">Entrar</button>
     </form>
     <hr>
+    {% if cadastro_aberto %}
     <p class="small text-center mb-2">Ainda não tem cadastro?</p>
     <a class="btn btn-outline-warning w-100" href="{% url 'cadastro' %}">Criar conta</a>
+    {% else %}
+    <p class="small text-center text-muted mb-0">Ainda não tem conta? <strong>Procure o bibliotecário</strong> para realizar o seu cadastro.</p>
+    {% endif %}
   </div></div>
 </div>
 <script>document.querySelectorAll("input").forEach(i => { if (i.type !== "hidden") i.classList.add("form-control"); });</script>

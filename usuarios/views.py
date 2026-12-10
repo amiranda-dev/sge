@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import login, logout, update_session_auth_hash
 from django.contrib.auth.decorators import login_required
@@ -14,9 +15,15 @@ def pagina_inicial(usuario):
     return "painel" if usuario.has_perm("livro.view_livro") else "home"
 
 
+AVISO_SEM_CADASTRO = "Procure o bibliotecário para realizar o seu cadastro."
+
+
 def cadastro(request):
     if request.user.is_authenticated:
         return redirect(pagina_inicial(request.user))
+    if not settings.CADASTRO_PELO_ALUNO:
+        messages.info(request, AVISO_SEM_CADASTRO)
+        return redirect("login")
     form = CadastroForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         usuario = form.save()
@@ -38,7 +45,7 @@ def entrar(request):
         if proximo and url_has_allowed_host_and_scheme(proximo, {request.get_host()}, request.is_secure()):
             return redirect(proximo)
         return redirect(pagina_inicial(form.user))
-    return render(request, "usuarios/login.html", {"form": form})
+    return render(request, "usuarios/login.html", {"form": form, "cadastro_aberto": settings.CADASTRO_PELO_ALUNO})
 
 
 @login_required

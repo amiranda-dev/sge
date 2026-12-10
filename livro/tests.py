@@ -6,7 +6,7 @@ from unittest import mock
 from django.contrib.auth.models import Group
 from django.core import mail
 from django.core.management import call_command
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -33,6 +33,7 @@ class BaseTestCase(TestCase):
         self.assertTrue(self.client.login(email=email, password="Senha#12345"))
 
 
+@override_settings(CADASTRO_PELO_ALUNO=True)
 class CadastroTests(BaseTestCase):
     def test_cadastro_envia_email_e_criptografa_senha(self):
         mail.outbox.clear()
@@ -472,6 +473,7 @@ class ConferenciaLivroTests(BaseTestCase):
         self.assertEqual(r.status_code, 200, r.content)
 
 
+@override_settings(CADASTRO_PELO_ALUNO=True)
 class DadosEscolaresTests(BaseTestCase):
     def dados(self, **extra):
         d = {"nome": "Caio", "email": "caio@ceti.br", "senha": "Segura#98765",
@@ -848,3 +850,38 @@ class AlterarSenhaTests(BaseTestCase):
 
     def test_precisa_estar_logado(self):
         self.assertEqual(self.client.get(reverse("alterar_senha")).status_code, 302)
+
+
+class CadastroFechadoTests(BaseTestCase):
+    """Padrão: só o bibliotecário cria contas de alunos."""
+
+    def dados(self):
+        return {"nome": "Intruso", "email": "intruso@ceti.br", "senha": "Segura#98765",
+                "matricula": "2024999", "serie": "1", "turma": "A"}
+
+    def test_login_nao_mostra_criar_conta(self):
+        r = self.client.get(reverse("login"))
+        self.assertNotContains(r, reverse("cadastro"))
+        self.assertContains(r, "Procure o bibliotecário")
+
+    def test_pagina_de_cadastro_volta_ao_login_com_aviso(self):
+        r = self.client.get(reverse("cadastro"), follow=True)
+        self.assertRedirects(r, reverse("login"))
+        self.assertContains(r, "Procure o bibliotecário para realizar o seu cadastro.")
+
+    def test_post_direto_nao_cria_conta_nem_envia_email(self):
+        r = self.client.post(reverse("cadastro"), self.dados())
+        self.assertRedirects(r, reverse("login"))
+        self.assertFalse(Usuario.objects.filter(email="intruso@ceti.br").exists())
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_bibliotecario_continua_cadastrando_pelo_painel(self):
+        self.entrar("bib@ceti.br")
+        r = self.client.post(reverse("painel_aluno_novo"), self.dados())
+        self.assertEqual(r.status_code, 302)
+        self.assertTrue(Usuario.objects.filter(email="intruso@ceti.br").exists())
+
+    @override_settings(CADASTRO_PELO_ALUNO=True)
+    def test_reabrir_o_cadastro_volta_o_botao(self):
+        self.assertContains(self.client.get(reverse("login")), reverse("cadastro"))
+

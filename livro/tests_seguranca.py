@@ -6,7 +6,7 @@ Rodar só estes:  python manage.py test livro.tests_seguranca
 import json
 
 from django.db import connection
-from django.test import Client, TestCase
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 
 from usuarios.models import Usuario
@@ -100,6 +100,7 @@ class SqlInjectionTests(BaseTestCase):
         emp.refresh_from_db()
         self.assertIsNone(emp.avaliacao)
 
+    @override_settings(CADASTRO_PELO_ALUNO=True)
     def test_cadastro_guarda_payload_como_texto(self):
         p = "Robert'); DROP TABLE usuarios_usuario;--"
         r = self.client.post(reverse("cadastro"), {"nome": p, "email": "bobby@ceti.br", "senha": "Segura#98765",
@@ -121,6 +122,7 @@ class OutrosAtaquesTests(BaseTestCase):
             self.assertNotContains(r, xss, msg_prefix=url)
             self.assertContains(r, "&lt;script&gt;", msg_prefix=url)
 
+    @override_settings(CADASTRO_PELO_ALUNO=True)
     def test_cadastro_nao_vira_administrador(self):
         self.client.post(reverse("cadastro"), {
             "nome": "Esperto", "email": "esperto@ceti.br", "senha": "Segura#98765",

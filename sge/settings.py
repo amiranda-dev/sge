@@ -87,6 +87,10 @@ MQTT_TOPIC = "sge/biblioteca/ceti/leitura"
 
 # Prazo padrão de empréstimo, em dias. Se o vencimento cair em sábado, domingo ou feriado,
 # passa para o próximo dia útil (ver livro/prazos.py; feriados nacionais já estão lá).
+# Quem cria a conta do aluno: False = só o bibliotecário (Painel → Alunos).
+# True reabre o "Criar conta" na tela de login.
+CADASTRO_PELO_ALUNO = False
+
 PRAZO_EMPRESTIMO_DIAS = 7
 
 # Renovação pelo site: liberada só perto do fim do prazo, a partir de N dias antes até o fim do

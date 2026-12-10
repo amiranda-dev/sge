@@ -12,7 +12,7 @@
 - O ESP32 publica o UID da etiqueta por MQTT; o site em Django recebe a leitura.
 
 ## Regras do fluxo (importante)
-- O aluno NÃO usa cartão nem tag. Ele só se cadastra no site, escolhe o livro e leva ao bibliotecário.
+- O aluno NÃO usa cartão nem tag. Quem cria a conta do aluno é o bibliotecário (Painel → Alunos); o aluno entra com o e-mail e a senha inicial, escolhe o livro e leva ao bibliotecário. O "Criar conta" do login fica desligado (CADASTRO_PELO_ALUNO = False em sge/settings.py).
 - Quem registra empréstimo e devolução é o bibliotecário, na tela Balcão, lendo a etiqueta do livro.
 - Não existe autoatendimento.
 - Prazo padrão de empréstimo: 7 dias (PRAZO_EMPRESTIMO_DIAS em sge/settings.py). Se cair em sábado, domingo ou feriado, vai para o próximo dia útil (livro/prazos.py; feriados extras em FERIADOS_EXTRAS). Vale até o fim do dia.

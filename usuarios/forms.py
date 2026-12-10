@@ -4,6 +4,7 @@ from django import forms
 from django.contrib.auth import authenticate
 from django.contrib.auth.password_validation import validate_password
 
+from . import limite_login
 from .models import Usuario
 
 
@@ -60,6 +61,7 @@ class CadastroForm(forms.ModelForm):
         user = super().save(commit=False)
         if self.cleaned_data.get("senha"):  # na edição, senha vazia = manter a atual
             user.set_password(self.cleaned_data["senha"])
+            limite_login.limpar(user.email)  # senha nova desfaz um bloqueio por tentativas
         if commit:
             user.save()
         return user
@@ -98,6 +100,11 @@ class LoginForm(forms.Form):
         dados = super().clean()
         email, senha = dados.get("email"), dados.get("senha")
         if email and senha:
+            minutos = limite_login.minutos_bloqueado(email)
+            if minutos:
+                raise forms.ValidationError(
+                    f"Muitas tentativas com senha errada. Por segurança, o acesso a este e-mail está "
+                    f"bloqueado por {minutos} minuto(s). Tente de novo mais tarde ou procure o bibliotecário.")
             # Acha o e-mail sem ligar para maiúsculas (contas antigas podem ter maiúscula).
             conta = Usuario.objects.filter(email__iexact=email.strip()).first()
             self.user = authenticate(email=conta.email if conta else email.lower(), password=senha)

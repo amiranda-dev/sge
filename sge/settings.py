@@ -94,6 +94,12 @@ CADASTRO_PELO_ALUNO = False
 # Login: com "Manter conectado" marcado, a sessão dura estes dias;
 # desmarcado, acaba ao fechar o navegador.
 SESSAO_MANTER_CONECTADO_DIAS = 7
+
+# Proteção contra força bruta: 5 senhas erradas bloqueiam o e-mail por 15 minutos
+# (usuarios/limite_login.py; vale no site e no /admin/).
+AUTHENTICATION_BACKENDS = ["usuarios.backends.BackendComLimite"]
+LOGIN_MAX_TENTATIVAS = 5
+LOGIN_BLOQUEIO_MINUTOS = 15
 SESSION_COOKIE_AGE = SESSAO_MANTER_CONECTADO_DIAS * 24 * 60 * 60
 
 PRAZO_EMPRESTIMO_DIAS = 7

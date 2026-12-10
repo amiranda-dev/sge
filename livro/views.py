@@ -51,8 +51,11 @@ def _id(valor):
 # Telas do aluno
 # --------------------------------------------------------------------------
 
-@login_required
 def home(request):
+    # Sem login, vai direto para /login/ (sem o "?next=/": depois de entrar,
+    # cada perfil já cai na página certa).
+    if not request.user.is_authenticated:
+        return redirect("login")
     livros = Livro.objects.select_related("categoria")
     categorias = Categoria.objects.annotate(qtd=Count("livros")).filter(qtd__gt=0)
     atual = None

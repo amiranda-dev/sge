@@ -52,7 +52,9 @@ class SqlInjectionTests(BaseTestCase):
         self.assertBancoIntacto()
 
     def test_login_nao_e_burlado(self):
+        from usuarios import limite_login
         for p in SQLI:
+            limite_login.limpar("aluno@ceti.br")  # aqui o alvo é SQL injection, não força bruta
             r = self.client.post(reverse("login"), {"email": f"{p}@x.com", "senha": p})
             self.assertEqual(r.status_code, 200, p)  # continua na tela de login
             r = self.client.post(reverse("login"), {"email": "aluno@ceti.br", "senha": p})

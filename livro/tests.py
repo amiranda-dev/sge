@@ -925,3 +925,13 @@ class SenhaFacilTests(BaseTestCase):
         self.assertNotIn("turma", r.context["form"].fields)
         self.assertNotContains(r, 'name="turma"')
 
+
+class EnderecoAmigavelTests(BaseTestCase):
+    def test_pagina_inicial_sem_login_vai_para_login_sem_next(self):
+        r = self.client.get(reverse("home"))
+        self.assertRedirects(r, reverse("login"))
+
+    def test_outras_paginas_guardam_o_next(self):
+        r = self.client.get(reverse("detalhe", args=[self.livro.pk]))
+        self.assertRedirects(r, f"{reverse('login')}?next={reverse('detalhe', args=[self.livro.pk])}")
+

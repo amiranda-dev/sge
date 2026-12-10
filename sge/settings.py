@@ -183,6 +183,8 @@ if os.environ.get("DATABASE_URL"):
     import dj_database_url
 
     DATABASES = {"default": dj_database_url.config(conn_max_age=0, ssl_require=True)}
+    # A DATABASE_URL do Neon passa pelo "pooler" (PgBouncer), que não aceita cursores no servidor.
+    DATABASES["default"]["DISABLE_SERVER_SIDE_CURSORS"] = True
 else:
     DATABASES = {
         "default": {

@@ -91,6 +91,11 @@ MQTT_TOPIC = "sge/biblioteca/ceti/leitura"
 # True reabre o "Criar conta" na tela de login.
 CADASTRO_PELO_ALUNO = False
 
+# Login: com "Manter conectado" marcado, a sessão dura estes dias;
+# desmarcado, acaba ao fechar o navegador.
+SESSAO_MANTER_CONECTADO_DIAS = 7
+SESSION_COOKIE_AGE = SESSAO_MANTER_CONECTADO_DIAS * 24 * 60 * 60
+
 PRAZO_EMPRESTIMO_DIAS = 7
 
 # Renovação pelo site: liberada só perto do fim do prazo, a partir de N dias antes até o fim do

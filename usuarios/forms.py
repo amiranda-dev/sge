@@ -99,6 +99,7 @@ class AlunoPainelForm(CadastroForm):
 class LoginForm(forms.Form):
     email = forms.EmailField(label="Email", widget=forms.EmailInput(attrs={"placeholder": "E-mail..."}))
     senha = forms.CharField(label="Senha", widget=forms.PasswordInput(attrs={"placeholder": "Senha..."}))
+    manter_conectado = forms.BooleanField(label="Manter conectado", required=False)
 
     def clean(self):
         dados = super().clean()

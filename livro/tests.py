@@ -885,3 +885,20 @@ class CadastroFechadoTests(BaseTestCase):
     def test_reabrir_o_cadastro_volta_o_botao(self):
         self.assertContains(self.client.get(reverse("login")), reverse("cadastro"))
 
+
+class ManterConectadoTests(BaseTestCase):
+    def test_sem_marcar_sai_ao_fechar_o_navegador(self):
+        self.client.post(reverse("login"), {"email": "aluno@ceti.br", "senha": "Senha#12345"})
+        self.assertTrue(self.client.session.get_expire_at_browser_close())
+
+    def test_marcado_dura_7_dias(self):
+        self.client.post(reverse("login"), {"email": "aluno@ceti.br", "senha": "Senha#12345", "manter_conectado": "on"})
+        self.assertFalse(self.client.session.get_expire_at_browser_close())
+        self.assertEqual(self.client.session.get_expiry_age(), 7 * 24 * 60 * 60)
+
+    def test_tela_mostra_caixinha_e_aviso(self):
+        r = self.client.get(reverse("login"))
+        self.assertContains(r, 'name="manter_conectado"')
+        self.assertContains(r, "Manter conectado por 7 dias")
+        self.assertContains(r, "deixe desmarcado e clique em <strong>Sair</strong>")
+

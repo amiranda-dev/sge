@@ -17,6 +17,14 @@
         <label class="form-label small fw-semibold" for="{{ form.senha.id_for_label }}">Senha</label>
         {{ form.senha }}
       </div>
+      <div class="form-check mb-1">
+        <input class="form-check-input" type="checkbox" name="manter_conectado" id="manter_conectado"{% if form.manter_conectado.value %} checked{% endif %}>
+        <label class="form-check-label small" for="manter_conectado">Manter conectado por {{ dias_conectado }} dias</label>
+      </div>
+      <div class="alert alert-warning small py-2 px-2 mb-3" role="note">
+        🔒 <strong>Segurança:</strong> marque só no <strong>seu</strong> celular ou computador.
+        Em computador da escola ou de outra pessoa, deixe desmarcado e clique em <strong>Sair</strong> ao terminar.
+      </div>
       <button class="btn btn-primary w-100" type="submit">Entrar</button>
     </form>
     <hr>
@@ -28,5 +36,5 @@
     {% endif %}
   </div></div>
 </div>
-<script>document.querySelectorAll("input").forEach(i => { if (i.type !== "hidden") i.classList.add("form-control"); });</script>
+<script>document.querySelectorAll("input").forEach(i => { if (i.type !== "hidden" && i.type !== "checkbox") i.classList.add("form-control"); });</script>
 {% endblock %}

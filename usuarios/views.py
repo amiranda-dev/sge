@@ -40,12 +40,16 @@ def entrar(request):
     form = LoginForm(request.POST or None)
     if request.method == "POST" and form.is_valid():
         login(request, form.user)
+        if form.cleaned_data.get("manter_conectado"):
+            request.session.set_expiry(settings.SESSAO_MANTER_CONECTADO_DIAS * 24 * 60 * 60)
+        else:
+            request.session.set_expiry(0)  # acaba ao fechar o navegador
         proximo = request.GET.get("next")
         # Só segue o "next" se for um endereço do próprio site (evita redirecionar para sites externos).
         if proximo and url_has_allowed_host_and_scheme(proximo, {request.get_host()}, request.is_secure()):
             return redirect(proximo)
         return redirect(pagina_inicial(form.user))
-    return render(request, "usuarios/login.html", {"form": form, "cadastro_aberto": settings.CADASTRO_PELO_ALUNO})
+    return render(request, "usuarios/login.html", {"form": form, "cadastro_aberto": settings.CADASTRO_PELO_ALUNO, "dias_conectado": settings.SESSAO_MANTER_CONECTADO_DIAS})
 
 
 @login_required

@@ -6,6 +6,7 @@ sge_leitor/segredos.h
 # Banco de dados e arquivos enviados (dados pessoais dos alunos)
 db.sqlite3
 media/
+staticfiles/
 
 # Ambiente virtual e arquivos gerados pelo Python
 .venv/

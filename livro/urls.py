@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views, views_painel
+from . import views, views_painel, views_tarefas
 
 urlpatterns = [
     path("", views.home, name="home"),
@@ -10,6 +10,7 @@ urlpatterns = [
     path("emprestimos/<int:pk>/renovar/", views.renovar, name="renovar"),
     path("balcao/", views.balcao, name="balcao"),
     path("api/balcao/", views.api_balcao, name="api_balcao"),
+    path("tarefas/lembretes/", views_tarefas.lembretes, name="tarefa_lembretes"),
 
     # Painel do bibliotecário
     path("painel/", views_painel.inicio, name="painel"),

@@ -17,6 +17,9 @@ from pathlib import Path
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+# A Vercel define VERCEL=1 quando o site roda lá. No seu computador, fica vazio.
+NA_VERCEL = os.environ.get("VERCEL") == "1"
+
 
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
@@ -27,14 +30,29 @@ SECRET_KEY = os.environ.get(
     "DJANGO_SECRET_KEY",
     "django-insecure-bs_^(*2vsw92rag%9_%qf*z=z#ic%qq@yf=cu85ghx)#myq2ev",
 )
+if NA_VERCEL and "DJANGO_SECRET_KEY" not in os.environ:
+    # Na internet, nunca usar a chave de desenvolvimento (ela está visível no GitHub).
+    from django.core.exceptions import ImproperlyConfigured
+    raise ImproperlyConfigured("Defina a variável DJANGO_SECRET_KEY no painel da Vercel.")
 
 # SECURITY WARNING: don't run with debug turned on in production!
 # DEBUG mostra páginas de erro com trechos do código: só pode ficar ligado no seu computador.
 # Em produção, defina DJANGO_DEBUG=0.
 DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"
 
-# Ex.: DJANGO_ALLOWED_HOSTS="meusite.vercel.app,localhost"
+# Ex.: DJANGO_ALLOWED_HOSTS="meusite.vercel.app,localhost" (".vercel.app" aceita qualquer endereço da Vercel)
 ALLOWED_HOSTS = [h.strip() for h in os.environ.get("DJANGO_ALLOWED_HOSTS", "").split(",") if h.strip()]
+
+# Endereços https que podem enviar formulários (login, empréstimo...). Na Vercel: https://*.vercel.app
+CSRF_TRUSTED_ORIGINS = [h.strip() for h in os.environ.get(
+    "DJANGO_CSRF_TRUSTED_ORIGINS", "https://*.vercel.app" if NA_VERCEL else "").split(",") if h.strip()]
+
+if not DEBUG:
+    # A Vercel entrega o site em https e avisa o Django por este cabeçalho.
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
+    SECURE_SSL_REDIRECT = NA_VERCEL  # na Vercel, http vira https (o domínio .vercel.app já usa HSTS)
 
 
 # Application definition
@@ -97,7 +115,7 @@ if django.VERSION >= (6, 1):
         MAILERS = {"default": {
             "BACKEND": "django.core.mail.backends.smtp.EmailBackend",
             "OPTIONS": {"host": _MAIL_HOST, "port": _MAIL_PORT, "username": _MAIL_USER,
-                        "password": _MAIL_PASS, "use_tls": True},
+                        "password": _MAIL_PASS, "use_tls": True, "timeout": 15},
         }}
     else:
         MAILERS = {"default": {"BACKEND": "django.core.mail.backends.console.EmailBackend"}}
@@ -116,10 +134,12 @@ NOME_BIBLIOTECA = "Biblioteca do CETI Didácio Silva"
 TESTANDO = len(sys.argv) > 1 and sys.argv[1] == "test"
 
 # E-mail em segundo plano: a tela não espera o Gmail (2 a 4 s). Nos testes, envia na hora.
-EMAIL_EM_SEGUNDO_PLANO = not TESTANDO
+# Na Vercel também envia na hora: lá o programa "congela" logo depois de responder e a thread morreria.
+EMAIL_EM_SEGUNDO_PLANO = not TESTANDO and not NA_VERCEL
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",  # serve CSS/JS (na Vercel não há outro servidor)
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -152,12 +172,18 @@ WSGI_APPLICATION = "sge.wsgi.application"
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
-DATABASES = {
-    "default": {
-        "ENGINE": "django.db.backends.sqlite3",
-        "NAME": BASE_DIR / "db.sqlite3",
+# No computador: SQLite (db.sqlite3). Na Vercel: Postgres do Neon, pela variável DATABASE_URL.
+if os.environ.get("DATABASE_URL"):
+    import dj_database_url
+
+    DATABASES = {"default": dj_database_url.config(conn_max_age=0, ssl_require=True)}
+else:
+    DATABASES = {
+        "default": {
+            "ENGINE": "django.db.backends.sqlite3",
+            "NAME": BASE_DIR / "db.sqlite3",
+        }
     }
-}
 
 
 # Password validation
@@ -200,5 +226,27 @@ USE_TZ = True
 
 STATIC_URL = "static/"
 
+# WhiteNoise acha os arquivos direto nas pastas static dos apps (dispensa o collectstatic na Vercel).
+WHITENOISE_USE_FINDERS = True
+
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
+
+# Capas: no computador ficam na pasta media/; com CLOUDINARY_URL definida, vão para o Cloudinary.
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+}
+if os.environ.get("CLOUDINARY_URL"):
+    STORAGES["default"] = {"BACKEND": "livro.armazenamento.CloudinaryStorage"}
+
+# Senha que a Vercel envia ao chamar /tarefas/lembretes/ (Vercel Cron). Sem ela, o endereço fica fechado.
+CRON_SECRET = os.environ.get("CRON_SECRET", "")
+
+# Erros aparecem no log (na Vercel: aba Logs), mesmo com DEBUG desligado.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "handlers": {"console": {"class": "logging.StreamHandler"}},
+    "root": {"handlers": ["console"], "level": "WARNING"},
+}

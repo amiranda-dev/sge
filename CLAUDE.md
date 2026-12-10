@@ -24,6 +24,7 @@
 - usuarios/: modelo de usuário (login por e-mail), cadastro e login.
 - livro/: livros, categorias, empréstimos, Balcão (views, API, e-mails) e o comando enviar_lembretes.
 - templates/ e livro/static/livro/balcao.js: telas e leitura MQTT no navegador.
+- api/index.py e vercel.json: publicação na Vercel (banco Neon pela DATABASE_URL, capas no Cloudinary pela CLOUDINARY_URL, lembretes pelo Vercel Cron em /tarefas/lembretes/ com CRON_SECRET). Sem essas variáveis, tudo roda local como antes.
 
 ## Comandos úteis
 - Rodar o site: python manage.py runserver
@@ -31,6 +32,7 @@
 - Criar administrador: python manage.py createsuperuser
 - Rodar os testes: python manage.py test
 - Reduzir capas antigas: python manage.py otimizar_capas (simula; --aplicar grava; as novas já são reduzidas ao salvar)
+- Levar as capas para a nuvem (uma vez): python manage.py enviar_capas_para_nuvem (simula; --aplicar envia)
 - Enviar lembretes: python manage.py enviar_lembretes (rodar 1 vez por dia; no Windows, agendar o lembretes.bat)
 
 ## Cuidados

@@ -17,8 +17,12 @@ class Command(BaseCommand):
     def handle(self, *args, **opts):
         hoje = timezone.localdate()
         abertos = Emprestimo.objects.filter(data_devolucao__isnull=True).select_related("livro", "usuario")
-        lembretes = atrasos = 0
+        with emails.conexao_unica():
+            lembretes, atrasos = self._enviar(abertos, hoje)
+        self.stdout.write(self.style.SUCCESS(f"Lembretes enviados: {lembretes} | Avisos de atraso: {atrasos}"))
 
+    def _enviar(self, abertos, hoje):
+        lembretes = atrasos = 0
         for emp in abertos:
             if emp.data_prevista is None:  # empréstimo anterior à criação do prazo
                 continue
@@ -38,5 +42,4 @@ class Command(BaseCommand):
                     emp.lembrete_enviado = True
                     emp.save(update_fields=["lembrete_enviado"])
                     lembretes += 1
-
-        self.stdout.write(self.style.SUCCESS(f"Lembretes enviados: {lembretes} | Avisos de atraso: {atrasos}"))
+        return lembretes, atrasos

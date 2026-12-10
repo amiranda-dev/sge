@@ -1,14 +1,39 @@
 """E-mails do sistema. Uma falha de envio nunca deve impedir o cadastro ou o empréstimo."""
 import logging
 import threading
+from contextlib import contextmanager
 
 from django.conf import settings
-from django.core.mail import send_mail
+from django.core.mail import get_connection, send_mail
 from django.db import connections
 from django.utils import timezone
 from django.utils.formats import date_format
 
 log = logging.getLogger(__name__)
+
+_local = threading.local()  # conexão SMTP reaproveitada dentro de conexao_unica() (uma por thread)
+
+
+@contextmanager
+def conexao_unica():
+    """Usa um só login no Gmail para vários e-mails (o login leva de 2 a 4 s).
+    Usado pelo comando enviar_lembretes, que pode mandar vários e-mails de uma vez."""
+    con = get_connection()
+    try:
+        con.open()
+    except Exception:  # sem conexão: cada envio tenta sozinho e registra a falha
+        log.exception("Não foi possível abrir a conexão de e-mail.")
+        yield
+        return
+    _local.conexao = con
+    try:
+        yield
+    finally:
+        _local.conexao = None
+        try:
+            con.close()
+        except Exception:
+            pass
 
 
 def _data(dt):
@@ -20,7 +45,8 @@ def _enviar(assunto, corpo, usuario):
         return False
     rodape = f"\n\n--\n{settings.NOME_BIBLIOTECA}\nEsta é uma mensagem automática."
     try:
-        send_mail(f"[{settings.NOME_BIBLIOTECA}] {assunto}", corpo + rodape, None, [usuario.email])
+        send_mail(f"[{settings.NOME_BIBLIOTECA}] {assunto}", corpo + rodape, None, [usuario.email],
+                  connection=getattr(_local, "conexao", None))
         return True
     except Exception:  # SMTP fora do ar, senha errada, etc.
         log.exception("Falha ao enviar e-mail para %s", usuario.email)

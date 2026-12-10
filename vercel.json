@@ -1,0 +1,15 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    { "source": "/(.*)", "destination": "/api/index" }
+  ],
+  "functions": {
+    "api/index.py": {
+      "maxDuration": 60,
+      "excludeFiles": "{.venv/**,media/**,staticfiles/**,diagnostico_mqtt/**,sge_leitor/**,db.sqlite3}"
+    }
+  },
+  "crons": [
+    { "path": "/tarefas/lembretes/", "schedule": "0 10 * * *" }
+  ]
+}

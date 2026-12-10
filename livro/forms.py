@@ -49,6 +49,8 @@ class LivroForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.fields["categoria"].empty_label = "Escolha a categoria…"
         self.fields["usar_capa_isbn"].widget.attrs["class"] = "form-check-input"
+        # accept: no celular abre a câmera/galeria; data-reduzir-foto: reduz antes do envio (reduzir_foto.js)
+        self.fields["img"].widget.attrs.update({"accept": "image/*", "data-reduzir-foto": ""})
         self.fields["isbn"].widget.attrs.update({
             "placeholder": "ex.: 978-85-359-1484-9", "autocomplete": "off", "inputmode": "numeric"})
         self.fields["idtag"].widget.attrs.update({"placeholder": "ex.: 04a1b2c3d4e5f6", "autocomplete": "off"})

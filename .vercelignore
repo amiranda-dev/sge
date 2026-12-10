@@ -1,0 +1,10 @@
+# Arquivos que não vão para a Vercel (só servem no computador)
+.venv/
+media/
+staticfiles/
+db.sqlite3
+lembretes.bat
+lembretes.log
+diagnostico_mqtt/
+sge_leitor/
+CONTEXTO_TCC.md

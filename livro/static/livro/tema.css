@@ -121,6 +121,9 @@ main { flex: 1 0 auto; }
   border-bottom: 4px solid var(--ceti-mostarda);
 }
 .navbar-ceti .navbar-brand { font-weight: 600; letter-spacing: .2px; }
+/* Celular: o nome quebra em duas linhas e o botão Menu fica sempre à direita,
+   para o menu não abrir para fora da tela. */
+.navbar-ceti .navbar-brand { white-space: normal; min-width: 0; flex: 1 1 auto; margin-right: 0; line-height: 1.25; }
 .navbar-ceti .navbar-brand:hover { color: var(--ceti-mostarda-claro); }
 .selo-perfil {
   background: var(--ceti-mostarda);
@@ -133,6 +136,11 @@ main { flex: 1 0 auto; }
 .dropdown-menu { --bs-dropdown-link-active-bg: var(--ceti-verde); --bs-dropdown-link-hover-bg: var(--ceti-verde-claro); }
 
 /* ---------- Abas, listas e cartões ---------- */
+/* Celular: as abas do Painel ficam numa linha só, com rolagem para o lado. */
+@media (max-width: 575.98px) {
+  .nav-tabs { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+  .nav-tabs .nav-link { white-space: nowrap; }
+}
 .nav-tabs .nav-link { color: var(--ceti-grafite); }
 .nav-tabs .nav-link:hover { color: var(--ceti-verde); }
 .nav-tabs .nav-link.active {

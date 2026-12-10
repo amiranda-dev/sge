@@ -19,13 +19,13 @@
 </head>
 <body>
 <nav class="navbar navbar-dark navbar-ceti">
-  <div class="container-fluid">
+  <div class="container-fluid flex-nowrap gap-2">
     <a class="navbar-brand fs-6 d-flex align-items-center gap-2" href="{% url 'home' %}">
       {% if e_bibliotecario %}Sistema de Gerenciamento de Bibliotecas - SGE <span class="badge selo-perfil">Bibliotecário</span>
       {% else %}📚 Biblioteca Virtual CETI Didácio Silva{% endif %}
     </a>
     {% if user.is_authenticated %}
-    <div class="d-flex align-items-center gap-3">
+    <div class="d-flex align-items-center gap-3 ms-auto flex-shrink-0">
       <span class="navbar-text small text-light d-none d-sm-inline">
         Seja bem-vindo(a), {{ user.nome }}
         {% if not e_bibliotecario and user.serie_turma %}<span class="badge selo-perfil ms-1" title="Série e turma">{{ user.serie_turma }}</span>{% endif %}

@@ -193,8 +193,10 @@ main { flex: 1 0 auto; }
 
 /* Acervo: campo de pesquisa preso no topo; os livros passam por baixo ao rolar. */
 .busca-fixa {
-  position: sticky; top: 0; z-index: 1030;
+  position: sticky; top: 0; z-index: 10; /* abaixo do Menu (1000), acima dos livros */
   background: var(--ceti-fundo);
   padding: .75rem 0; margin: -.75rem 0 .75rem;
   box-shadow: 0 6px 6px -6px rgba(0, 0, 0, .18);
 }
+/* No computador, a lista de categorias fica parada logo abaixo da pesquisa fixa. */
+@media (min-width: 768px) { .categorias-fixas { top: 5rem; } }

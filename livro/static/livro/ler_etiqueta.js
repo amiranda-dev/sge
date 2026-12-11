@@ -11,6 +11,7 @@
 
   let client = null;
   let timer = null;
+  let timerNoticia = null;
 
   function mostrar(msg, tipo) {
     status.textContent = msg;
@@ -30,6 +31,7 @@
 
   function parar(msg, tipo) {
     clearTimeout(timer);
+    clearTimeout(timerNoticia);
     if (client) { client.end(true); client = null; }
     botao.textContent = TEXTO_BOTAO;
     botao.classList.replace("btn-outline-danger", "btn-warning");
@@ -46,13 +48,23 @@
     // A conexão leva de 1 a 9 s; antes dela, uma leitura do ESP32 se perde (o broker não guarda).
     mostrar("Aguarde, conectando ao leitor… não aproxime a etiqueta ainda.");
 
+    // O ESP32 informa se está ligado no tópico <tópico>/status ("online"/"offline"; veja balcao.js).
+    const topicoStatus = botao.dataset.topic + "/status";
     client = mqtt.connect(botao.dataset.broker, { reconnectPeriod: 3000, connectTimeout: 8000 });
-    client.on("connect", () => client.subscribe(botao.dataset.topic, (erro) => {
+    client.on("connect", () => client.subscribe([botao.dataset.topic, topicoStatus], (erro) => {
       if (erro) { parar("Falha ao assinar o tópico do leitor. Digite a etiqueta à mão.", "erro"); return; }
-      mostrar("Leitor conectado ✔ Aproxime a etiqueta do livro da leitora… 📚");
+      mostrar("Verificando se o leitor está ligado…");
+      clearTimeout(timerNoticia);
+      timerNoticia = setTimeout(() => mostrar("Sem notícia do leitor. Confira se o ESP32 está ligado e aproxime a etiqueta, ou digite à mão."), 4000);
     }));
-    client.on("error", () => mostrar("Sem conexão com o broker MQTT. Tentando de novo… (ou digite a etiqueta à mão)", "erro"));
-    client.on("message", (_t, payload, packet) => {
+    client.on("error", () => mostrar("Sem conexão com o servidor de mensagens (MQTT). Tentando de novo… (ou digite a etiqueta à mão)", "erro"));
+    client.on("message", (topico, payload, packet) => {
+      if (topico === topicoStatus) {
+        clearTimeout(timerNoticia);
+        if (payload.toString().trim().toLowerCase() === "online") mostrar("Leitor ligado ✔ Aproxime a etiqueta do livro da leitora… 📚");
+        else mostrar("O leitor está desligado ou sem internet. Ligue o ESP32 ou digite a etiqueta à mão.", "erro");
+        return;
+      }
       if (packet && packet.retain) return; // ignora leitura antiga guardada no broker
       const uid = extrairUid(payload.toString());
       if (!uid) return;

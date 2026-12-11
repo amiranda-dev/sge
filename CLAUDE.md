@@ -10,6 +10,7 @@
 - Hardware: ESP32 DevKit V1 + leitor RFID MFRC522 (13,56 MHz) + display TFT 3.5" SPI.
 - Etiquetas NTAG215 coladas nos livros (UID de 7 bytes). Chaveiro e cartão do kit são Mifare Classic 1K (UID de 4 bytes), usados só para teste.
 - O ESP32 publica o UID da etiqueta por MQTT; o site em Django recebe a leitura.
+- O ESP32 também publica "online" no tópico <MQTT_TOPIC>/status (retain) e deixa um Last Will "offline"; o Balcão e o "Ler etiqueta" mostram se o leitor está ligado. Firmware antigo (sem isso) aparece como "Sem notícia do leitor".
 
 ## Regras do fluxo (importante)
 - O aluno NÃO usa cartão nem tag. Quem cria a conta do aluno é o bibliotecário (Painel → Alunos); o aluno entra com o e-mail e a senha inicial, escolhe o livro e leva ao bibliotecário. O "Criar conta" do login fica desligado (CADASTRO_PELO_ALUNO = False em sge/settings.py).

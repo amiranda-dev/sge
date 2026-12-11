@@ -42,6 +42,20 @@
     el.leitor.className = "small fw-semibold " + cor;
   }
 
+  // Estado do ESP32: ele publica "online" (guardado no broker) no tópico <tópico>/status ao se
+  // conectar, e deixa com o broker um "testamento" (Last Will) "offline", que o broker publica
+  // sozinho se o ESP32 for desligado ou perder a internet (em cerca de 15 segundos).
+  const topicoStatus = cfg.topic + "/status";
+  let leitorLigado = null;   // null = ainda sem notícia do ESP32
+  let timerNoticia = null;
+
+  function mostrarEstadoLeitor() {
+    if (!pronto) return;
+    if (leitorLigado === true) estadoLeitor("Leitor ligado e conectado ✔", "text-success");
+    else if (leitorLigado === false) estadoLeitor("Leitor desligado ou sem internet ✖ Ligue o ESP32 ou use a lista de livros.", "text-danger");
+    else estadoLeitor("Sem notícia do leitor. Confira se o ESP32 está ligado (ou use a lista de livros).", "text-warning");
+  }
+
   function conectar() {
     if (client) return;
     if (typeof mqtt === "undefined") {
@@ -50,18 +64,27 @@
     }
     estadoLeitor("Conectando ao leitor…", "text-secondary");
     client = mqtt.connect(cfg.broker, { reconnectPeriod: 3000, connectTimeout: 8000 });
-    client.on("connect", () => client.subscribe(cfg.topic, (erro) => {
+    client.on("connect", () => client.subscribe([cfg.topic, topicoStatus], (erro) => {
       if (erro) { estadoLeitor("Falha ao assinar o tópico do leitor.", "text-danger"); return; }
       pronto = true;
-      estadoLeitor("Leitor conectado ✔", "text-success");
+      estadoLeitor("Verificando se o leitor está ligado…", "text-secondary");
+      clearTimeout(timerNoticia);
+      timerNoticia = setTimeout(mostrarEstadoLeitor, 4000); // o estado guardado chega em menos de 1 s
       if (esperando) mostrar("Aproxime o livro da leitora… 📚"); // clicou antes de conectar: agora pode
     }));
     client.on("close", () => {
-      if (pronto) estadoLeitor("Conexão com o leitor caiu. Reconectando…", "text-warning");
+      if (pronto) estadoLeitor("Sem conexão com a internet. Reconectando…", "text-warning");
       pronto = false;
     });
-    client.on("error", () => { if (!pronto) estadoLeitor("Sem conexão com o broker MQTT. Tentando de novo…", "text-danger"); });
-    client.on("message", (_t, payload, packet) => {
+    client.on("error", () => { if (!pronto) estadoLeitor("Sem conexão com o servidor de mensagens (MQTT). Tentando de novo…", "text-danger"); });
+    client.on("message", (topico, payload, packet) => {
+      if (topico === topicoStatus) {
+        const t = payload.toString().trim().toLowerCase();
+        leitorLigado = t === "online" ? true : t === "offline" ? false : leitorLigado;
+        clearTimeout(timerNoticia);
+        mostrarEstadoLeitor();
+        return;
+      }
       if (packet && packet.retain) return; // ignora leitura antiga guardada no broker
       if (!esperando) return;
       const uid = extrairUid(payload.toString());

@@ -58,6 +58,7 @@ unsigned long armadoAte        = 0;
 unsigned long ultimaTentativa  = 0;
 unsigned long ultimaLeituraMs  = 0;
 String        ultimaTag        = "";
+String        topicoStatus     = "";   // <MQTT_TOPICO>/status: "online" ou "offline" (o site mostra)
 
 // ---------- Buzzer ----------
 void bip(uint8_t vezes, uint16_t ms = 120) {
@@ -113,7 +114,11 @@ void conectarMqtt() {
   if (WiFi.status() != WL_CONNECTED || mqtt.connected()) return;
   String id = "sge-esp32-" + String((uint32_t)ESP.getEfuseMac(), HEX);
   Serial.print("Conectando ao MQTT... ");
-  if (mqtt.connect(id.c_str())) {
+  // "Testamento" (Last Will): se o ESP32 cair (sem energia ou sem internet), o broker publica
+  // "offline" sozinho no topico de status. Ao conectar, o proprio ESP32 publica "online".
+  // As duas mensagens ficam guardadas (retain), entao o site sabe o estado assim que abre.
+  if (mqtt.connect(id.c_str(), topicoStatus.c_str(), 0, true, "offline")) {
+    mqtt.publish(topicoStatus.c_str(), "online", true);
     Serial.println("ok");
   } else {
     Serial.print("falhou, codigo ");
@@ -195,6 +200,8 @@ void setup() {
   }
 
   mqtt.setServer(MQTT_SERVIDOR, MQTT_PORTA);
+  mqtt.setKeepAlive(10);  // o broker percebe a queda em ~15 s e publica o "offline"
+  topicoStatus = String(MQTT_TOPICO) + "/status";
   conectarWifi();
 
   unsigned long inicio = millis();

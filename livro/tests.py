@@ -935,3 +935,47 @@ class EnderecoAmigavelTests(BaseTestCase):
         r = self.client.get(reverse("detalhe", args=[self.livro.pk]))
         self.assertRedirects(r, f"{reverse('login')}?next={reverse('detalhe', args=[self.livro.pk])}")
 
+
+class BuscaAcervoTests(BaseTestCase):
+    def setUp(self):
+        super().setUp()
+        self.outra = Categoria.objects.create(nome="Literatura")
+        Livro.objects.create(nome="Dom Casmurro", autor="Machado de Assis", categoria=self.outra)
+        Livro.objects.create(nome="Vidas Secas", autor="Graciliano Ramos", co_autor="Fulano Revisor", categoria=self.outra)
+        self.entrar("aluno@ceti.br")
+
+    def nomes(self, r):
+        return [l.nome for l in r.context["livros"]]
+
+    def test_busca_pelo_titulo_sem_diferenciar_maiusculas(self):
+        r = self.client.get(reverse("home"), {"q": "casmurro"})
+        self.assertEqual(self.nomes(r), ["Dom Casmurro"])
+        self.assertContains(r, "Resultados para")
+
+    def test_busca_pelo_autor_e_coautor(self):
+        self.assertEqual(self.nomes(self.client.get(reverse("home"), {"q": "machado"})), ["Dom Casmurro"])
+        self.assertEqual(self.nomes(self.client.get(reverse("home"), {"q": "revisor"})), ["Vidas Secas"])
+
+    def test_busca_respeita_a_categoria(self):
+        r = self.client.get(reverse("home"), {"q": "python", "categoria": self.outra.pk})
+        self.assertEqual(self.nomes(r), [])
+        self.assertContains(r, "Nenhum livro encontrado")
+
+    def test_busca_vazia_mostra_tudo_e_campo_aparece(self):
+        r = self.client.get(reverse("home"), {"q": "   "})
+        self.assertEqual(len(self.nomes(r)), 4)
+        self.assertContains(r, 'name="q"')
+
+    def test_busca_escapa_html(self):
+        r = self.client.get(reverse("home"), {"q": "<script>x</script>"})
+        self.assertNotContains(r, "<script>x</script>")
+
+
+class LinkDoSiteNoEmailTests(BaseTestCase):
+    @override_settings(SITE_URL="https://bibliotecaceti.vercel.app")
+    def test_todo_email_tem_o_endereco_do_site(self):
+        from . import emails
+        mail.outbox.clear()
+        emails.enviar_boas_vindas(self.aluno)
+        self.assertIn("https://bibliotecaceti.vercel.app/", mail.outbox[0].body)
+

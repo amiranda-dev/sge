@@ -4,7 +4,7 @@ import re
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.db.models import Count
+from django.db.models import Count, Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -64,10 +64,14 @@ def home(request):
         atual = Categoria.objects.filter(pk=cat_id).first()
         if atual:
             livros = livros.filter(categoria=atual)
+    busca = request.GET.get("q", "").strip()[:100]
+    if busca:
+        livros = livros.filter(Q(nome__icontains=busca) | Q(autor__icontains=busca) | Q(co_autor__icontains=busca))
     return render(request, "livro/home.html", {
         "livros": livros,
         "categorias": categorias,
         "categoria_atual": atual,
+        "busca": busca,
         "total_acervo": Livro.objects.count(),
     })
 

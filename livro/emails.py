@@ -43,7 +43,8 @@ def _data(dt):
 def _enviar(assunto, corpo, usuario):
     if not usuario.email:
         return False
-    rodape = f"\n\n--\n{settings.NOME_BIBLIOTECA}\nEsta é uma mensagem automática."
+    rodape = (f"\n\nAcesse o sistema da biblioteca: {settings.SITE_URL}/"
+              f"\n\n--\n{settings.NOME_BIBLIOTECA}\nEsta é uma mensagem automática.")
     try:
         send_mail(f"[{settings.NOME_BIBLIOTECA}] {assunto}", corpo + rodape, None, [usuario.email],
                   connection=getattr(_local, "conexao", None))

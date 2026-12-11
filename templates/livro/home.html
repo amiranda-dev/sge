@@ -1,6 +1,17 @@
 {% extends "base.html" %}
 {% block title %}{% if categoria_atual %}{{ categoria_atual.nome }}{% else %}Acervo{% endif %}{% endblock %}
 {% block content %}
+{# Pesquisa por título ou autor (mantém a categoria escolhida) #}
+<form method="get" action="{% url 'home' %}" class="mb-3" role="search">
+  {% if categoria_atual %}<input type="hidden" name="categoria" value="{{ categoria_atual.pk }}">{% endif %}
+  <label for="busca-acervo" class="visually-hidden">Pesquisar livros</label>
+  <div class="input-group">
+    <input type="search" id="busca-acervo" name="q" value="{{ busca }}" maxlength="100" class="form-control"
+           placeholder="Pesquisar pelo título do livro ou pelo autor…" autocomplete="off">
+    <button class="btn btn-primary" type="submit">🔍 Pesquisar</button>
+    {% if busca %}<a class="btn btn-outline-secondary" href="{% url 'home' %}{% if categoria_atual %}?categoria={{ categoria_atual.pk }}{% endif %}">Limpar</a>{% endif %}
+  </div>
+</form>
 <div class="row g-4">
   {# Coluna lateral: categorias para o aluno navegar #}
   <aside class="col-md-3" aria-label="Categorias">
@@ -23,7 +34,7 @@
 
   {# Livros #}
   <section class="col-md-9">
-    <h5 class="mb-3 titulo-pagina">{% if categoria_atual %}{{ categoria_atual.nome }}{% else %}Todos os livros{% endif %}
+    <h5 class="mb-3 titulo-pagina">{% if busca %}Resultados para “{{ busca }}”{% if categoria_atual %} em {{ categoria_atual.nome }}{% endif %}{% elif categoria_atual %}{{ categoria_atual.nome }}{% else %}Todos os livros{% endif %}
       <span class="text-muted small fw-normal">· {{ livros|length }} livro(s)</span></h5>
     <div class="row g-3">
       {% for livro in livros %}
@@ -44,7 +55,7 @@
         </div>
       </div>
       {% empty %}
-      <p class="text-muted">{% if categoria_atual %}Nenhum livro nesta categoria ainda.{% else %}Nenhum livro cadastrado ainda. O bibliotecário cadastra os livros no Painel do bibliotecário.{% endif %}</p>
+      <p class="text-muted">{% if busca %}Nenhum livro encontrado com “{{ busca }}”. Confira se o título ou o nome do autor está escrito corretamente.{% elif categoria_atual %}Nenhum livro nesta categoria ainda.{% else %}Nenhum livro cadastrado ainda. O bibliotecário cadastra os livros no Painel do bibliotecário.{% endif %}</p>
       {% endfor %}
     </div>
   </section>

@@ -150,6 +150,8 @@ else:
         EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", _MAIL_USER or "biblioteca@localhost")
 NOME_BIBLIOTECA = "Biblioteca do CETI Didácio Silva"
+# Endereço do site, colocado no fim de todo e-mail enviado ao aluno.
+SITE_URL = os.environ.get("SITE_URL", "https://bibliotecaceti.vercel.app").rstrip("/")
 
 # Rodando "python manage.py test"?
 TESTANDO = len(sys.argv) > 1 and sys.argv[1] == "test"

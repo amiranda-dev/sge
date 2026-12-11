@@ -190,3 +190,11 @@ main { flex: 1 0 auto; }
   font-size: .85rem;
 }
 .rodape-ceti strong { color: var(--ceti-mostarda); }
+
+/* Acervo: campo de pesquisa preso no topo; os livros passam por baixo ao rolar. */
+.busca-fixa {
+  position: sticky; top: 0; z-index: 1030;
+  background: var(--ceti-fundo);
+  padding: .75rem 0; margin: -.75rem 0 .75rem;
+  box-shadow: 0 6px 6px -6px rgba(0, 0, 0, .18);
+}

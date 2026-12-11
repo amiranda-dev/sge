@@ -40,7 +40,8 @@
     <div class="input-group">
       {{ form.idtag }}
       <button type="button" class="btn btn-warning" id="btn-ler-etiqueta"
-              data-broker="{{ MQTT_BROKER_WS_URL }}" data-topic="{{ MQTT_TOPIC }}" data-alvo="{{ form.idtag.id_for_label }}">📶 Ler etiqueta</button>
+              data-broker="{{ MQTT_BROKER_WS_URL }}" data-topic="{{ MQTT_TOPIC }}" data-alvo="{{ form.idtag.id_for_label }}"
+              data-conferir="{% url 'painel_conferir_etiqueta' %}" data-livro="{{ form.instance.pk|default_if_none:'' }}">📶 Ler etiqueta</button>
     </div>
     <div class="form-text">{{ form.idtag.help_text }}</div>
     <div id="status-etiqueta" class="small fw-semibold mt-1" role="status" aria-live="polite"></div>

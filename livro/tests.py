@@ -990,3 +990,33 @@ class BalcaoListasComPesquisaTests(BaseTestCase):
         self.assertContains(r, 'id="aluno"')
         self.assertContains(r, "Aluno Teste")
 
+
+class ConferirEtiquetaTests(BaseTestCase):
+    def url(self, **q):
+        return reverse("painel_conferir_etiqueta") + "?" + "&".join(f"{k}={v}" for k, v in q.items())
+
+    def test_etiqueta_de_outro_livro_avisa_qual_e(self):
+        self.entrar("bib@ceti.br")
+        d = self.client.get(self.url(uid="5687EBC2")).json()
+        self.assertEqual((d["livre"], d["livro"]), (False, "Python 3"))
+        self.assertEqual(d["url"], reverse("painel_livro_editar", args=[self.livro.pk]))
+
+    def test_etiqueta_livre_e_o_proprio_livro_na_edicao(self):
+        self.entrar("bib@ceti.br")
+        self.assertTrue(self.client.get(self.url(uid="04a1b2c3d4e5f6")).json()["livre"])
+        self.assertTrue(self.client.get(self.url(uid="5687ebc2", livro=self.livro.pk)).json()["livre"])
+
+    def test_etiqueta_invalida_e_aluno_sem_acesso(self):
+        self.entrar("bib@ceti.br")
+        self.assertEqual(self.client.get(self.url(uid="xyz")).status_code, 400)
+        self.client.logout()
+        self.entrar("aluno@ceti.br")
+        self.assertRedirects(self.client.get(self.url(uid="5687ebc2")), reverse("home"))
+
+    def test_salvar_com_etiqueta_repetida_continua_bloqueado(self):
+        self.entrar("bib@ceti.br")
+        r = self.client.post(reverse("painel_livro_novo"), {"nome": "Outro", "autor": "X", "categoria": self.cat.pk, "idtag": "5687ebc2"})
+        self.assertEqual(r.status_code, 200)
+        self.assertContains(r, "Esta etiqueta já está cadastrada no livro")
+        self.assertFalse(Livro.objects.filter(nome="Outro").exists())
+

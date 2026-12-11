@@ -69,12 +69,38 @@
       const uid = extrairUid(payload.toString());
       if (!uid) return;
       campo.value = uid;
-      campo.classList.add("is-valid");
-      parar(`Etiqueta lida: ${uid}. Agora é só salvar.`, "ok");
+      campo.classList.remove("is-invalid");
+      parar(`Etiqueta lida: ${uid}. Conferindo se ela já está em outro livro…`);
+      conferir(uid);
     });
     timer = setTimeout(() => parar("Tempo esgotado. Nenhuma etiqueta foi lida.", "erro"), TIMEOUT_MS);
   }
 
+  // Pergunta ao servidor se a etiqueta já pertence a outro livro. Se pertencer, limpa o campo e
+  // avisa qual é o livro. (Ao salvar, o formulário confere de novo; isto só avisa mais cedo.)
+  async function conferir(uid) {
+    const ok = () => { campo.classList.add("is-valid"); mostrar(`Etiqueta lida: ${uid}. Agora é só salvar.`, "ok"); };
+    if (!botao.dataset.conferir) return ok();
+    try {
+      const url = `${botao.dataset.conferir}?uid=${encodeURIComponent(uid)}&livro=${encodeURIComponent(botao.dataset.livro || "")}`;
+      const r = await fetch(url, { headers: { Accept: "application/json" } });
+      const d = await r.json();
+      if (campo.value !== uid) return; // a pessoa já mudou o campo enquanto conferia
+      if (d.ok && d.livre === false) {
+        campo.value = "";
+        campo.classList.remove("is-valid");
+        campo.classList.add("is-invalid");
+        mostrar(`Esta etiqueta já pertence ao livro “${d.livro}”. Use uma etiqueta nova neste livro. `, "erro");
+        const link = document.createElement("a");
+        link.href = d.url;
+        link.textContent = "Ver o livro";
+        status.append(link);
+        return;
+      }
+    } catch (_) { /* sem resposta: o formulário confere ao salvar */ }
+    ok();
+  }
+
   botao.addEventListener("click", () => (client ? parar("Leitura cancelada.", "") : iniciar()));
-  campo.addEventListener("input", () => campo.classList.remove("is-valid"));
+  campo.addEventListener("input", () => campo.classList.remove("is-valid", "is-invalid"));
 })();

@@ -8,6 +8,7 @@ from django.http import JsonResponse
 from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
@@ -18,7 +19,7 @@ from . import isbn as isbn_api
 from .imagens import reduzir_capa
 from .forms import CategoriaForm, LivroForm
 from .models import Categoria, Emprestimo, Livro
-from .views import _alunos
+from .views import _alunos, _uid
 
 
 def exige_perm(perm):
@@ -133,6 +134,24 @@ def livro_excluir(request, pk):
         "aba": "livros", "objeto": livro, "tipo": "o livro", "motivo": motivo,
         "voltar": "painel_livros",
     })
+
+
+@exige_perm("livro.add_livro")
+def conferir_etiqueta(request):
+    """Diz, logo na leitura, se a etiqueta já pertence a outro livro (o formulário também
+    recusa ao salvar; isto só avisa antes). ?livro=<pk> ignora o próprio livro na edição."""
+    uid = _uid(request.GET.get("uid", ""))
+    if not uid:
+        return JsonResponse({"ok": False, "erro": "Etiqueta inválida."}, status=400)
+    outros = Livro.objects.filter(idtag=uid)
+    atual = request.GET.get("livro", "")
+    if atual.isdigit():
+        outros = outros.exclude(pk=int(atual))
+    outro = outros.first()
+    if not outro:
+        return JsonResponse({"ok": True, "livre": True})
+    return JsonResponse({"ok": True, "livre": False, "livro": outro.nome,
+                         "url": reverse("painel_livro_editar", args=[outro.pk])})
 
 
 @exige_perm("livro.add_livro")

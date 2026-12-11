@@ -17,6 +17,7 @@ urlpatterns = [
     path("painel/livros/", views_painel.livros, name="painel_livros"),
     path("painel/livros/novo/", views_painel.livro_novo, name="painel_livro_novo"),
     path("painel/isbn/", views_painel.buscar_isbn, name="painel_buscar_isbn"),
+    path("painel/etiqueta/", views_painel.conferir_etiqueta, name="painel_conferir_etiqueta"),
     path("painel/livros/<int:pk>/editar/", views_painel.livro_editar, name="painel_livro_editar"),
     path("painel/livros/<int:pk>/excluir/", views_painel.livro_excluir, name="painel_livro_excluir"),
     path("painel/emprestimos/", views_painel.emprestimos, name="painel_emprestimos"),

@@ -979,3 +979,14 @@ class LinkDoSiteNoEmailTests(BaseTestCase):
         emails.enviar_boas_vindas(self.aluno)
         self.assertIn("https://bibliotecaceti.vercel.app/", mail.outbox[0].body)
 
+
+class BalcaoListasComPesquisaTests(BaseTestCase):
+    def test_listas_do_balcao_tem_pesquisa(self):
+        self.entrar("bib@ceti.br")
+        r = self.client.get(reverse("balcao"))
+        self.assertEqual(r.content.decode().count("data-pesquisavel="), 3)
+        self.assertContains(r, "livro/select_busca.js")
+        # a lista original continua na página (sem JavaScript, ela funciona sozinha)
+        self.assertContains(r, 'id="aluno"')
+        self.assertContains(r, "Aluno Teste")
+

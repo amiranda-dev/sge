@@ -200,3 +200,11 @@ main { flex: 1 0 auto; }
 }
 /* No computador, a lista de categorias fica parada logo abaixo da pesquisa fixa. */
 @media (min-width: 768px) { .categorias-fixas { top: 5rem; } }
+
+/* Balcão: listas com pesquisa (select_busca.js) */
+.pesq-caixa .form-control { padding-right: 2rem; }
+.pesq-limpar { position: absolute; top: 0; right: .15rem; bottom: 0; line-height: 1; font-size: 1.1rem; color: #6c757d; border: 0; }
+.pesq-limpar:hover { color: var(--ceti-grafite); }
+.pesq-lista { position: absolute; top: 100%; left: 0; right: 0; z-index: 1020; margin-top: 2px; max-height: 16rem; overflow-y: auto; }
+.pesq-lista .list-group-item { cursor: pointer; }
+.pesq-lista .list-group-item.active { background: var(--ceti-verde); border-color: var(--ceti-verde); }

@@ -204,6 +204,12 @@ main { flex: 1 0 auto; }
 /* Acervo: filtro de situação e menu de categorias no celular */
 .filtro-situacao { display: flex; flex-wrap: wrap; gap: .5rem; }
 .menu-categorias { max-height: 60vh; overflow-y: auto; }
+/* O Bootstrap não deixa o botão de menu nem os itens quebrarem linha (white-space: nowrap).
+   Com nome de categoria comprido, isso alargava a página e cortava o Menu e a pesquisa. */
+#categorias-celular { white-space: normal; text-align: left; gap: .5rem; }
+#categorias-celular::after { flex-shrink: 0; }
+.menu-categorias .dropdown-item { white-space: normal; gap: .5rem; }
+.menu-categorias .dropdown-item .badge { flex-shrink: 0; align-self: center; }
 
 /* Acervo: troca suave da lista de livros (acervo.js) */
 #acervo > section { transition: opacity .15s ease; }
@@ -222,3 +228,11 @@ main { flex: 1 0 auto; }
 .pesq-lista { position: absolute; top: 100%; left: 0; right: 0; z-index: 1020; margin-top: 2px; max-height: 16rem; overflow-y: auto; }
 .pesq-lista .list-group-item { cursor: pointer; }
 .pesq-lista .list-group-item.active { background: var(--ceti-verde); border-color: var(--ceti-verde); }
+
+/* Celular: nome de quem está logado, numa linha fina abaixo da barra verde (base.html) */
+.usuario-celular {
+  padding-top: .35rem; margin-top: .35rem; border-top: 1px solid rgba(255,255,255,.18);
+  /* ocupa a linha toda, mas nunca mais que a tela: nome comprido termina em “…”
+     (sem isto, o nome empurrava a página para fora da tela e cortava o Menu e a pesquisa) */
+  flex: 0 0 100%; max-width: 100%; min-width: 0;
+}

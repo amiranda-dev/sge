@@ -2,6 +2,10 @@ from django.contrib.auth.models import AbstractUser, BaseUserManager
 from django.db import models
 
 
+# Partes que acompanham o sobrenome: “Silva Júnior” não vira só “Júnior”.
+SUFIXOS_NOME = {"júnior", "junior", "jr", "filho", "neto", "sobrinho"}
+
+
 class UsuarioManager(BaseUserManager):
     use_in_migrations = True
 
@@ -74,11 +78,22 @@ class Usuario(AbstractUser):
         """Ex.: “2ª”, usada em listas."""
         return f"{self.serie}ª" if self.serie else ""
 
+    @property
+    def nome_curto(self):
+        """Primeiro nome + último sobrenome, para o topo da página.
+        Ex.: “Alisson Michel da Silva Miranda” → “Alisson Miranda”; “João Pedro Silva Júnior” →
+        “João Silva Júnior”. O nome completo continua guardado (listas do bibliotecário, e-mails)."""
+        partes = (self.nome or "").split()
+        if len(partes) <= 2:
+            return " ".join(partes)
+        fim = partes[-2:] if partes[-1].lower().rstrip(".") in SUFIXOS_NOME else partes[-1:]
+        return " ".join(partes[:1] + fim)
+
     def get_full_name(self):
         return self.nome
 
     def get_short_name(self):
-        return self.nome
+        return self.nome_curto
 
     def __str__(self):
         return self.nome

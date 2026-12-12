@@ -27,7 +27,7 @@
     {% if user.is_authenticated %}
     <div class="d-flex align-items-center gap-3 ms-auto flex-shrink-0">
       <span class="navbar-text small text-light d-none d-sm-inline">
-        Seja bem-vindo(a), {{ user.nome }}
+        Seja bem-vindo(a), {{ user.nome_curto }}
         {% if not e_bibliotecario and user.serie_turma %}<span class="badge selo-perfil ms-1" title="Série">{{ user.serie_turma }}</span>{% endif %}
       </span>
       <div class="dropdown">
@@ -50,6 +50,12 @@
     </div>
     {% endif %}
   </div>
+  {% if user.is_authenticated %}
+  {# Celular: o nome não cabe ao lado do título, então aparece numa linha fina embaixo #}
+  <div class="usuario-celular d-sm-none w-100 px-3 small text-light text-truncate">
+    Olá, <strong>{{ user.nome_curto }}</strong>{% if not e_bibliotecario and user.serie_turma %} · {{ user.serie_turma }}{% endif %}
+  </div>
+  {% endif %}
 </nav>
 
 <main class="container py-4">

@@ -851,6 +851,34 @@ class AlterarSenhaTests(BaseTestCase):
     def test_precisa_estar_logado(self):
         self.assertEqual(self.client.get(reverse("alterar_senha")).status_code, 302)
 
+    def test_nome_curto_primeiro_nome_e_ultimo_sobrenome(self):
+        casos = {
+            "Alisson Michel da Silva Miranda": "Alisson Miranda",
+            "Maria Clara Sousa": "Maria Sousa",
+            "Ana Rocha": "Ana Rocha",
+            "Pedro": "Pedro",
+            "  João   Pedro  Alves  ": "João Alves",
+            "João Pedro Silva Júnior": "João Silva Júnior",
+            "Carlos Souza Filho": "Carlos Souza Filho",
+        }
+        for completo, curto in casos.items():
+            self.assertEqual(Usuario(nome=completo).nome_curto, curto, completo)
+
+    def test_topo_mostra_nome_curto_sem_cortar_a_tela(self):
+        self.aluno.nome = "Alisson Michel da Silva Miranda"
+        self.aluno.save()
+        self.entrar("aluno@ceti.br")
+        r = self.client.get(reverse("home"))
+        self.assertContains(r, "Olá, <strong>Alisson Miranda</strong>")
+        self.assertContains(r, "Seja bem-vindo(a), Alisson Miranda")
+        self.assertNotContains(r, "Michel da Silva")
+
+    def test_nome_de_quem_esta_logado_aparece_no_celular(self):
+        self.entrar("aluno@ceti.br")
+        r = self.client.get(reverse("home"))
+        self.assertContains(r, 'class="usuario-celular d-sm-none')
+        self.assertContains(r, "Olá, <strong>Aluno Teste</strong>")
+
     def test_aviso_por_email_quando_o_aluno_troca_a_senha(self):
         self.entrar("aluno@ceti.br")
         mail.outbox.clear()

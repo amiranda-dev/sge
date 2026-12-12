@@ -94,6 +94,28 @@ def enviar_conta_criada(usuario):
     )
 
 
+def enviar_senha_alterada(usuario, pelo_bibliotecario=False):
+    """Aviso de segurança: a senha da conta mudou. A senha nova NUNCA vai no e-mail."""
+    agora = timezone.localtime()
+    quando = f"em {date_format(agora, 'd/m/Y')} às {date_format(agora, 'H:i')}"
+    if pelo_bibliotecario:
+        inicio = (f"O bibliotecário definiu uma nova senha para a sua conta no site da biblioteca {quando}.\n\n"
+                  "Se você pediu essa troca, use a senha que o bibliotecário informou e depois troque-a "
+                  "por uma senha só sua em Menu → Alterar senha.")
+        se_nao = "Se você NÃO pediu essa troca"
+    else:
+        inicio = (f"A senha da sua conta no site da biblioteca foi alterada {quando}.\n\n"
+                  "Se foi você, está tudo certo e não precisa fazer nada.")
+        se_nao = "Se NÃO foi você"
+    return _enviar(
+        "Sua senha foi alterada",
+        f"Olá, {usuario.nome}!\n\n{inicio}\n\n"
+        f"{se_nao}, procure o bibliotecário na biblioteca da escola o quanto antes. "
+        "Ele pode definir uma nova senha e proteger a sua conta.",
+        usuario,
+    )
+
+
 def enviar_emprestimo(emp):
     return _enviar(
         "Empréstimo registrado",

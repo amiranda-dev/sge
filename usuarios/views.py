@@ -59,7 +59,9 @@ def alterar_senha(request):
     if request.method == "POST" and form.is_valid():
         usuario = form.save()
         update_session_auth_hash(request, usuario)  # continua logado depois de trocar
-        messages.success(request, "Senha alterada com sucesso.")
+        from livro import emails
+        emails.agendar(emails.enviar_senha_alterada, usuario)  # aviso de segurança por e-mail
+        messages.success(request, "Senha alterada com sucesso. Enviamos um aviso para o seu e-mail.")
         return redirect(pagina_inicial(usuario))
     return render(request, "usuarios/senha.html", {"form": form})
 

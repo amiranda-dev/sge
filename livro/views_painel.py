@@ -266,6 +266,7 @@ def aluno_editar(request, pk):
         msg = f"Dados de “{aluno.nome}” atualizados."
         if form.cleaned_data.get("senha"):
             msg += " Senha alterada: informe a nova senha ao aluno."
+            emails.agendar(emails.enviar_senha_alterada, aluno, True)  # aviso de segurança ao aluno
         messages.success(request, msg)
         return redirect("painel_alunos")
     return render(request, "livro/painel/aluno_form.html", {"aba": "alunos", "form": form, "aluno": aluno})

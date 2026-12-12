@@ -851,6 +851,36 @@ class AlterarSenhaTests(BaseTestCase):
     def test_precisa_estar_logado(self):
         self.assertEqual(self.client.get(reverse("alterar_senha")).status_code, 302)
 
+    def test_aviso_por_email_quando_o_aluno_troca_a_senha(self):
+        self.entrar("aluno@ceti.br")
+        mail.outbox.clear()
+        self.client.post(reverse("alterar_senha"), {"old_password": "errada", "new_password1": "Outra#56789",
+                                                     "new_password2": "Outra#56789"})
+        self.assertEqual(len(mail.outbox), 0)  # não trocou: nada de e-mail
+        self.client.post(reverse("alterar_senha"), {"old_password": "Senha#12345", "new_password1": "Outra#56789",
+                                                     "new_password2": "Outra#56789"})
+        self.assertEqual(len(mail.outbox), 1)
+        m = mail.outbox[0]
+        self.assertEqual(m.to, ["aluno@ceti.br"])
+        self.assertIn("Sua senha foi alterada", m.subject)
+        self.assertIn("Se NÃO foi você, procure o bibliotecário", m.body)
+        self.assertNotIn("Outra#56789", m.body)  # a senha nunca vai no e-mail
+
+    def test_aviso_por_email_quando_o_bibliotecario_define_nova_senha(self):
+        self.entrar("bib@ceti.br")
+        url = reverse("painel_aluno_editar", args=[self.aluno.pk])
+        base = {"nome": "Aluno Teste", "email": "aluno@ceti.br", "matricula": "2025001", "serie": "1",
+                "turma": "a", "is_active": "on", "senha": ""}
+        mail.outbox.clear()
+        self.client.post(url, base)
+        self.assertEqual(len(mail.outbox), 0)  # sem senha nova: sem aviso
+        self.client.post(url, dict(base, senha="nova-2345-senha"))
+        self.assertEqual(len(mail.outbox), 1)
+        corpo = mail.outbox[0].body
+        self.assertIn("O bibliotecário definiu uma nova senha", corpo)
+        self.assertIn("Se você NÃO pediu essa troca, procure o bibliotecário", corpo)
+        self.assertNotIn("nova-2345-senha", corpo)
+
 
 class CadastroFechadoTests(BaseTestCase):
     """Padrão: só o bibliotecário cria contas de alunos."""

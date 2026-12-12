@@ -205,6 +205,16 @@ main { flex: 1 0 auto; }
 .filtro-situacao { display: flex; flex-wrap: wrap; gap: .5rem; }
 .menu-categorias { max-height: 60vh; overflow-y: auto; }
 
+/* Acervo: troca suave da lista de livros (acervo.js) */
+#acervo > section { transition: opacity .15s ease; }
+#acervo.acervo-carregando > section { opacity: .45; }
+#acervo.acervo-entrou > section { animation: acervo-entra .22s ease-out; }
+@keyframes acervo-entra { from { opacity: .35; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  #acervo > section { transition: none; }
+  #acervo.acervo-entrou > section { animation: none; }
+}
+
 /* Balcão: listas com pesquisa (select_busca.js) */
 .pesq-caixa .form-control { padding-right: 2rem; }
 .pesq-limpar { position: absolute; top: 0; right: .15rem; bottom: 0; line-height: 1; font-size: 1.1rem; color: #6c757d; border: 0; }

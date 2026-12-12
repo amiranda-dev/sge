@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% load estatico %}
 {% block title %}{% if categoria_atual %}{{ categoria_atual.nome }}{% else %}Acervo{% endif %}{% endblock %}
 {% block content %}
 {# Pesquisa por título ou autor (mantém a categoria escolhida) #}
@@ -13,7 +14,7 @@
     {% if busca %}<a class="btn btn-outline-secondary" href="{% url 'home' %}{{ link_limpar }}">Limpar</a>{% endif %}
   </div>
 </form>
-<div class="row g-4">
+<div class="row g-4" id="acervo">
   {# Coluna lateral: categorias para o aluno navegar #}
   <aside class="col-md-3" aria-label="Categorias">
     {# Celular: as categorias ficam num menu que abre ao tocar #}
@@ -85,4 +86,7 @@
     </div>
   </section>
 </div>
+{% endblock %}
+{% block scripts %}
+<script src="{% static_v 'livro/acervo.js' %}"></script>
 {% endblock %}

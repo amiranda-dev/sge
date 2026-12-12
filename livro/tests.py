@@ -970,6 +970,12 @@ class FiltroSituacaoAcervoTests(BaseTestCase):
         self.assertContains(r, f"?categoria={self.cat.pk}&amp;situacao=emprestado")
         self.assertContains(r, 'name="situacao" value="emprestado"')  # a pesquisa também mantém
 
+    def test_troca_suave_sem_recarregar(self):
+        # o acervo.js troca só a parte dos livros; ele procura o bloco id="acervo"
+        r = self.client.get(reverse("home"))
+        self.assertContains(r, 'id="acervo"')
+        self.assertContains(r, "livro/acervo.js")
+
     def test_categorias_em_menu_no_celular(self):
         r = self.client.get(reverse("home"), {"categoria": self.outra.pk})
         self.assertContains(r, 'id="categorias-celular"')

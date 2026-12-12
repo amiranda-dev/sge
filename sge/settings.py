@@ -50,6 +50,8 @@ if NA_VERCEL:
                     os.environ.get("VERCEL_PROJECT_PRODUCTION_URL")) if h]
 
 # Endereços https que podem enviar formulários (login, empréstimo...). Na Vercel: https://*.vercel.app
+# Código de segurança vencido (ex.: aba antiga): aviso amigável em vez da página "Proibido (403)".
+CSRF_FAILURE_VIEW = "usuarios.views.falha_csrf"
 CSRF_TRUSTED_ORIGINS = [h.strip() for h in os.environ.get(
     "DJANGO_CSRF_TRUSTED_ORIGINS", "https://*.vercel.app" if NA_VERCEL else "").split(",") if h.strip()]
 

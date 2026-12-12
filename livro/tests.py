@@ -6,7 +6,7 @@ from unittest import mock
 from django.contrib.auth.models import Group
 from django.core import mail
 from django.core.management import call_command
-from django.test import TestCase, override_settings
+from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
@@ -908,6 +908,45 @@ class AlterarSenhaTests(BaseTestCase):
         self.assertIn("O bibliotecário definiu uma nova senha", corpo)
         self.assertIn("Se você NÃO pediu essa troca, procure o bibliotecário", corpo)
         self.assertNotIn("nova-2345-senha", corpo)
+
+
+class CodigoDeSegurancaVencidoTests(BaseTestCase):
+    """Formulário enviado com o código de segurança (CSRF) vencido, ex.: aba antiga do celular."""
+
+    def setUp(self):
+        super().setUp()
+        self.client = Client(enforce_csrf_checks=True)
+
+    def test_login_com_codigo_vencido_volta_para_o_login_com_aviso(self):
+        r = self.client.post(reverse("login"), {"email": "aluno@ceti.br", "senha": "Senha#12345"},
+                             HTTP_REFERER="http://testserver" + reverse("login"))
+        self.assertRedirects(r, reverse("login"), fetch_redirect_response=False)
+        r = self.client.get(reverse("login"))
+        self.assertContains(r, "o código de segurança venceu")
+        self.assertNotIn("_auth_user_id", self.client.session)  # nada foi feito
+
+    def test_sem_referer_vai_para_o_login(self):
+        r = self.client.post(reverse("login"), {"email": "aluno@ceti.br"})
+        self.assertRedirects(r, reverse("login"))
+
+    def test_referer_de_outro_site_e_ignorado(self):
+        r = self.client.post(reverse("login"), {}, HTTP_REFERER="https://site-malicioso.com/")
+        self.assertRedirects(r, reverse("login"))
+
+    def test_logado_volta_para_a_pagina_de_onde_veio(self):
+        self.client.force_login(self.aluno)
+        r = self.client.post(reverse("alterar_senha"), {}, HTTP_REFERER="http://testserver" + reverse("emprestimos"))
+        self.assertRedirects(r, reverse("emprestimos"))
+
+    def test_pedido_do_javascript_recebe_json(self):
+        self.client.force_login(self.bib)
+        r = self.client.post(reverse("api_balcao"), json.dumps({"acao": "devolucao", "uid_livro": "5687ebc2"}),
+                             content_type="application/json")
+        self.assertEqual(r.status_code, 403)
+        self.assertIn("desatualizada", r.json()["erro"])
+
+    def test_pagina_de_login_nao_fica_guardada_no_navegador(self):
+        self.assertIn("no-cache", Client().get(reverse("login"))["Cache-Control"])
 
 
 class CadastroFechadoTests(BaseTestCase):

@@ -140,7 +140,10 @@ class FormularioForjadoTests(BaseTestCase):
 
     def test_post_sem_token_csrf_e_recusado(self):
         c = Client(enforce_csrf_checks=True)
-        self.assertEqual(c.post(reverse("login"), {"email": "aluno@ceti.br", "senha": "Senha#12345"}).status_code, 403)
+        # recusado: volta ao login com um aviso (usuarios.views.falha_csrf) e NÃO entra na conta
+        r = c.post(reverse("login"), {"email": "aluno@ceti.br", "senha": "Senha#12345"})
+        self.assertRedirects(r, reverse("login"), fetch_redirect_response=False)
+        self.assertNotIn("_auth_user_id", c.session)
         c.login(email="bib@ceti.br", password="Senha#12345")
         self.assertEqual(operar(c, acao="emprestar", uid="5687ebc2", aluno=self.aluno.pk).status_code, 403)
 

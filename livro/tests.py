@@ -936,6 +936,47 @@ class EnderecoAmigavelTests(BaseTestCase):
         self.assertRedirects(r, f"{reverse('login')}?next={reverse('detalhe', args=[self.livro.pk])}")
 
 
+class FiltroSituacaoAcervoTests(BaseTestCase):
+    """Filtro Todos / Disponíveis / Emprestados no acervo do aluno."""
+
+    def setUp(self):
+        super().setUp()
+        self.outra = Categoria.objects.create(nome="Literatura")
+        self.dom = Livro.objects.create(nome="Dom Casmurro", autor="Machado de Assis", categoria=self.outra, emprestado=True)
+        Livro.objects.create(nome="Vidas Secas", autor="Graciliano Ramos", categoria=self.outra)
+        self.livro.emprestado = True
+        self.livro.save()
+        self.entrar("aluno@ceti.br")
+
+    def nomes(self, **q):
+        return sorted(l.nome for l in self.client.get(reverse("home"), q).context["livros"])
+
+    def test_disponiveis_e_emprestados(self):
+        self.assertEqual(self.nomes(situacao="disponivel"), ["Django", "Vidas Secas"])
+        self.assertEqual(self.nomes(situacao="emprestado"), ["Dom Casmurro", "Python 3"])
+        self.assertEqual(len(self.nomes()), 4)
+        self.assertEqual(len(self.nomes(situacao="qualquer-coisa")), 4)  # valor estranho = todos
+
+    def test_filtro_junto_com_categoria_e_pesquisa(self):
+        self.assertEqual(self.nomes(situacao="emprestado", categoria=self.outra.pk), ["Dom Casmurro"])
+        self.assertEqual(self.nomes(situacao="disponivel", q="machado"), [])
+
+    def test_botoes_mostram_quantidades_e_mantem_filtros(self):
+        r = self.client.get(reverse("home"), {"categoria": self.outra.pk, "situacao": "emprestado"})
+        opcoes = {o["rotulo"]: (o["qtd"], o["ativo"]) for o in r.context["opcoes_situacao"]}
+        self.assertEqual(opcoes, {"Todos": (2, False), "Disponíveis": (1, False), "Emprestados": (1, True)})
+        # o link "Disponíveis" mantém a categoria; a lista de categorias mantém a situação
+        self.assertContains(r, f"?categoria={self.outra.pk}&amp;situacao=disponivel")
+        self.assertContains(r, f"?categoria={self.cat.pk}&amp;situacao=emprestado")
+        self.assertContains(r, 'name="situacao" value="emprestado"')  # a pesquisa também mantém
+
+    def test_categorias_em_menu_no_celular(self):
+        r = self.client.get(reverse("home"), {"categoria": self.outra.pk})
+        self.assertContains(r, 'id="categorias-celular"')
+        self.assertContains(r, "Categoria: <strong>Literatura</strong>")
+        self.assertContains(r, "categorias-fixas d-none d-md-block")
+
+
 class BuscaAcervoTests(BaseTestCase):
     def setUp(self):
         super().setUp()

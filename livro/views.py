@@ -1,5 +1,6 @@
 import json
 import re
+from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
@@ -51,6 +52,9 @@ def _id(valor):
 # Telas do aluno
 # --------------------------------------------------------------------------
 
+SITUACOES_ACERVO = {"disponivel": "Disponíveis", "emprestado": "Emprestados"}
+
+
 def home(request):
     # Sem login, vai direto para /login/ (sem o "?next=/": depois de entrar,
     # cada perfil já cai na página certa).
@@ -67,11 +71,38 @@ def home(request):
     busca = request.GET.get("q", "").strip()[:100]
     if busca:
         livros = livros.filter(Q(nome__icontains=busca) | Q(autor__icontains=busca) | Q(co_autor__icontains=busca))
+
+    # Filtro de situação (Todos / Disponíveis / Emprestados), junto com a categoria e a pesquisa.
+    situacao = request.GET.get("situacao", "")
+    if situacao not in SITUACOES_ACERVO:
+        situacao = ""
+    contagem = livros.aggregate(
+        todos=Count("pk"), disponivel=Count("pk", filter=Q(emprestado=False)),
+        emprestado=Count("pk", filter=Q(emprestado=True)))
+    if situacao:
+        livros = livros.filter(emprestado=(situacao == "emprestado"))
+
+    def link(**muda):
+        """Endereço do acervo mantendo os filtros atuais, trocando só o que for pedido."""
+        filtros = {"categoria": atual.pk if atual else "", "q": busca, "situacao": situacao, **muda}
+        qs = urlencode({k: v for k, v in filtros.items() if v})
+        return "?" + qs if qs else "?"
+
+    opcoes_situacao = [
+        {"rotulo": rotulo, "qtd": contagem[chave or "todos"], "ativo": situacao == chave, "url": link(situacao=chave)}
+        for chave, rotulo in [("", "Todos"), *SITUACOES_ACERVO.items()]
+    ]
     return render(request, "livro/home.html", {
         "livros": livros,
         "categorias": categorias,
         "categoria_atual": atual,
         "busca": busca,
+        "situacao": situacao,
+        "opcoes_situacao": opcoes_situacao,
+        # categorias e "Limpar" mantêm a situação escolhida
+        "sufixo_situacao": f"&situacao={situacao}" if situacao else "",
+        "link_limpar": link(q=""),
+        "link_todos_livros": link(categoria="", q=""),
         "total_acervo": Livro.objects.count(),
     })
 

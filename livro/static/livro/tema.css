@@ -201,6 +201,10 @@ main { flex: 1 0 auto; }
 /* No computador, a lista de categorias fica parada logo abaixo da pesquisa fixa. */
 @media (min-width: 768px) { .categorias-fixas { top: 5rem; } }
 
+/* Acervo: filtro de situação e menu de categorias no celular */
+.filtro-situacao { display: flex; flex-wrap: wrap; gap: .5rem; }
+.menu-categorias { max-height: 60vh; overflow-y: auto; }
+
 /* Balcão: listas com pesquisa (select_busca.js) */
 .pesq-caixa .form-control { padding-right: 2rem; }
 .pesq-limpar { position: absolute; top: 0; right: .15rem; bottom: 0; line-height: 1; font-size: 1.1rem; color: #6c757d; border: 0; }

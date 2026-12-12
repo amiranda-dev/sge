@@ -19,26 +19,33 @@
         <option value="">Escolha o aluno…</option>
         {% for a in alunos %}<option value="{{ a.pk }}">{{ a.nome }}{% if a.serie_turma_curta %} — {{ a.serie_turma_curta }}{% endif %}{% if a.matricula %} — mat. {{ a.matricula }}{% endif %} — {{ a.email }}</option>{% endfor %}
       </select>
-      <label class="form-label small" for="livro-emprestimo">Livro</label>
-      <select class="form-select form-select-sm mb-3" id="livro-emprestimo" data-pesquisavel="Digite o título ou o autor (ou use a leitora RFID)…">
-        <option value="">Escolha na lista ou use a leitora RFID…</option>
-        {% for l in livros_disponiveis %}<option value="{{ l.pk }}">{{ l.nome }} — {{ l.autor }}</option>{% endfor %}
-      </select>
     </div>
 
-    <div id="painel-devolucao" class="d-none">
-      <label class="form-label small" for="livro-devolucao">Livro</label>
-      <select class="form-select form-select-sm mb-3" id="livro-devolucao" data-pesquisavel="Digite o título do livro ou o nome do aluno (ou use a leitora RFID)…">
-        <option value="">Escolha na lista ou use a leitora RFID…</option>
-        {% for l in livros_emprestados %}<option value="{{ l.pk }}">{{ l.nome }} — com {{ l.usuario.nome|default:"?" }}</option>{% endfor %}
-      </select>
-    </div>
-
-    <p class="form-text mt-0 mb-3">Escolheu o livro na lista e também leu a etiqueta? O sistema confere se é o mesmo livro e não registra se forem diferentes.</p>
+    <p id="painel-devolucao" class="small text-muted mb-3 d-none">Aproxime o livro da leitora: o sistema identifica o livro e quem está com ele.</p>
     <div class="d-flex flex-wrap gap-2 align-items-center">
       <button type="button" class="btn btn-warning btn-sm" id="btn-rfid">📶 Ler etiqueta do livro</button>
-      <button type="button" class="btn btn-outline-primary btn-sm" id="btn-manual">Confirmar com o livro da lista</button>
+      <button type="button" class="btn btn-outline-primary btn-sm" id="btn-lista" aria-expanded="false" aria-controls="painel-lista">📋 Escolher na lista</button>
       <button type="button" class="btn btn-outline-danger btn-sm d-none" id="btn-cancelar">Cancelar leitura</button>
+    </div>
+
+    <!-- Lista de livros: escondida; aparece no botão "Escolher na lista" (livro sem etiqueta ou quando precisar) -->
+    <div id="painel-lista" class="border rounded p-3 mt-3 d-none">
+      <div id="lista-emprestimo">
+        <label class="form-label small" for="livro-emprestimo">Livro</label>
+        <select class="form-select form-select-sm mb-2" id="livro-emprestimo" data-pesquisavel="Digite o título ou o autor…">
+          <option value="">Escolha o livro…</option>
+          {% for l in livros_disponiveis %}<option value="{{ l.pk }}">{{ l.nome }} — {{ l.autor }}</option>{% endfor %}
+        </select>
+      </div>
+      <div id="lista-devolucao" class="d-none">
+        <label class="form-label small" for="livro-devolucao">Livro</label>
+        <select class="form-select form-select-sm mb-2" id="livro-devolucao" data-pesquisavel="Digite o título do livro ou o nome do aluno…">
+          <option value="">Escolha o livro…</option>
+          {% for l in livros_emprestados %}<option value="{{ l.pk }}">{{ l.nome }} — com {{ l.usuario.nome|default:"?" }}</option>{% endfor %}
+        </select>
+      </div>
+      <button type="button" class="btn btn-primary btn-sm" id="btn-manual">Confirmar com o livro da lista</button>
+      <p class="form-text mt-2 mb-0">Escolheu o livro na lista e também leu a etiqueta? O sistema confere se é o mesmo livro e não registra se forem diferentes.</p>
     </div>
     <div id="status" class="fw-semibold mt-3" role="status" aria-live="polite"></div>
     <div class="spinner-border spinner-border-sm d-none" id="spinner"></div>

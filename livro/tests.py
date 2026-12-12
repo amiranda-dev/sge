@@ -990,6 +990,17 @@ class BalcaoListasComPesquisaTests(BaseTestCase):
         self.assertContains(r, 'id="aluno"')
         self.assertContains(r, "Aluno Teste")
 
+    def test_emprestimo_sem_escolher_o_livro(self):
+        # basta escolher o aluno e ler a etiqueta; a lista de livros fica escondida e aparece
+        # no botão "Escolher na lista" (livro sem etiqueta ou quando precisar)
+        self.entrar("bib@ceti.br")
+        r = self.client.get(reverse("balcao"))
+        self.assertContains(r, 'id="btn-rfid"')
+        self.assertContains(r, 'id="btn-lista"')
+        self.assertContains(r, '<div id="painel-lista" class="border rounded p-3 mt-3 d-none">')
+        self.assertContains(r, 'id="btn-manual"')
+        self.assertContains(r, "O sistema confere se é o mesmo livro")
+
 
 class ConferirEtiquetaTests(BaseTestCase):
     def url(self, **q):

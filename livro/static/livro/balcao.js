@@ -1,5 +1,9 @@
 /* Balcão: o ESP32 publica o UID da etiqueta no broker MQTT; esta página assina o tópico
-   (WebSocket) e envia a leitura ao servidor, que confere tudo antes de gravar. */
+   (WebSocket) e envia a leitura ao servidor, que confere tudo antes de gravar.
+   A página escuta o leitor o tempo todo: no empréstimo, basta escolher o aluno e aproximar
+   o livro; na devolução, basta aproximar o livro. O servidor descobre o livro pela etiqueta.
+   Para um livro
+   ainda sem etiqueta (ou quando precisar), o botão "Escolher na lista" mostra a lista. */
 (function () {
   const raiz = document.getElementById("balcao");
   if (!raiz) return;
@@ -9,17 +13,19 @@
   const $ = (id) => document.getElementById(id);
   const el = {
     aluno: $("aluno"), livroEmp: $("livro-emprestimo"), livroDev: $("livro-devolucao"),
+    painelLista: $("painel-lista"), listaEmp: $("lista-emprestimo"), listaDev: $("lista-devolucao"),
+    lista: $("btn-lista"), manual: $("btn-manual"),
     painelEmp: $("painel-emprestimo"), painelDev: $("painel-devolucao"),
-    rfid: $("btn-rfid"), manual: $("btn-manual"), cancelar: $("btn-cancelar"),
+    rfid: $("btn-rfid"), cancelar: $("btn-cancelar"),
     status: $("status"), spinner: $("spinner"), leitor: $("status-leitor"),
   };
-  const TIMEOUT_MS = 30000;
   const ESPERA_ANTES_DE_VOLTAR_S = 4; // segundos que a confirmação fica no Balcão
 
   let modo = "emprestimo";
   let client = null;
-  let esperando = null; // { resolve, reject, timer }
   let pronto = false;   // true só depois que o broker confirmou a assinatura do tópico
+  let aguardando = null; // timer do botão "Ler etiqueta do livro" (espera de 30 s)
+  let travado = false;  // true enquanto registra (ou depois de registrar): ignora novas leituras
 
   function mostrar(msg, tipo = "") {
     el.status.textContent = msg;
@@ -27,10 +33,41 @@
   }
   function ocupado(sim) {
     el.spinner.classList.toggle("d-none", !sim);
-    el.cancelar.classList.toggle("d-none", !sim);
     el.rfid.disabled = sim;
     el.manual.disabled = sim;
+    if (!sim) pararEspera();
   }
+
+  // Botão "Ler etiqueta do livro": deixa claro na tela que o sistema espera o livro (com
+  // contagem de 30 s e opção de cancelar). A leitura em si funciona mesmo sem clicar nele.
+  const ESPERA_LEITURA_MS = 30000;
+  function pararEspera() {
+    clearTimeout(aguardando);
+    aguardando = null;
+    el.cancelar.classList.add("d-none");
+  }
+  function lerEtiqueta() {
+    if (travado) return;
+    if (modo === "emprestimo" && !el.aluno.value) { mostrar("Escolha o aluno primeiro.", "erro"); return; }
+    conectar();
+    if (!client) { mostrar("Leitor indisponível. Use a lista de livros.", "erro"); return; }
+    pararEspera();
+    el.spinner.classList.remove("d-none");
+    el.cancelar.classList.remove("d-none");
+    mostrar(pronto ? "Aproxime o livro da leitora… 📚" : "Aguarde, conectando ao leitor… não aproxime o livro ainda.");
+    aguardando = setTimeout(() => {
+      pararEspera();
+      el.spinner.classList.add("d-none");
+      mostrar("Tempo esgotado. Nenhuma etiqueta foi lida.", "erro");
+    }, ESPERA_LEITURA_MS);
+  }
+  function cancelarLeitura() {
+    if (!aguardando) return;
+    pararEspera();
+    el.spinner.classList.add("d-none");
+    mostrar("Leitura cancelada.");
+  }
+
 
   // ---------- MQTT ----------
   // A conexão com o broker público pode levar de 1 a 9 segundos. Por isso ela começa assim que
@@ -70,7 +107,7 @@
       estadoLeitor("Verificando se o leitor está ligado…", "text-secondary");
       clearTimeout(timerNoticia);
       timerNoticia = setTimeout(mostrarEstadoLeitor, 4000); // o estado guardado chega em menos de 1 s
-      if (esperando) mostrar("Aproxime o livro da leitora… 📚"); // clicou antes de conectar: agora pode
+      if (aguardando) mostrar("Aproxime o livro da leitora… 📚"); // clicou antes de conectar: agora pode
     }));
     client.on("close", () => {
       if (pronto) estadoLeitor("Sem conexão com a internet. Reconectando…", "text-warning");
@@ -86,13 +123,8 @@
         return;
       }
       if (packet && packet.retain) return; // ignora leitura antiga guardada no broker
-      if (!esperando) return;
       const uid = extrairUid(payload.toString());
-      if (!uid) return;
-      const { resolve, timer } = esperando;
-      clearTimeout(timer);
-      esperando = null;
-      resolve(uid);
+      if (uid) aoLerEtiqueta(uid);
     });
   }
 
@@ -104,24 +136,6 @@
     } catch (_) { /* texto puro */ }
     bruto = bruto.replace(/^tag\s*:?\s*/i, "").replace(/[\s:\-]/g, "").toLowerCase();
     return /^[0-9a-f]{4,20}$/.test(bruto) ? bruto : null;
-  }
-
-  function aguardarLeitura() {
-    return new Promise((resolve, reject) => {
-      if (esperando) clearTimeout(esperando.timer);
-      const timer = setTimeout(() => {
-        esperando = null;
-        reject(new Error("Tempo esgotado. Nenhuma etiqueta foi lida."));
-      }, TIMEOUT_MS);
-      esperando = { resolve, reject, timer };
-    });
-  }
-  function cancelarEspera(motivo) {
-    if (!esperando) return;
-    clearTimeout(esperando.timer);
-    const { reject } = esperando;
-    esperando = null;
-    reject(new Error(motivo));
   }
 
   // ---------- HTTP ----------
@@ -161,55 +175,83 @@
   }
 
   // ---------- Ações ----------
-  async function porRfid() {
+  // Chamada a cada etiqueta lida. Não precisa clicar em nada nem escolher o livro.
+  async function aoLerEtiqueta(uid) {
+    if (travado) return;
+    if (modo === "emprestimo" && !el.aluno.value) {
+      mostrar("Etiqueta lida, mas falta escolher o aluno. Escolha o aluno e aproxime o livro de novo.", "erro");
+      return;
+    }
+    travado = true;
+    pararEspera();
+    ocupado(true);
+    mostrar("Etiqueta lida. Registrando…");
     try {
-      const comuns = dadosComuns();
-      conectar();
-      if (!client) throw new Error("Leitor indisponível. Use a lista de livros.");
-      ocupado(true);
-      mostrar(pronto ? "Aproxime o livro da leitora… 📚" : "Aguarde, conectando ao leitor… não aproxime o livro ainda.");
-      const uid = await aguardarLeitura();
-      // Se um livro foi escolhido na lista, ele vai junto para o servidor conferir com a etiqueta.
-      const escolhido = (modo === "emprestimo" ? el.livroEmp : el.livroDev).value;
-      await concluir({ ...comuns, uid_livro: uid, ...(escolhido ? { livro_id: escolhido } : {}) });
+      // Se a lista está aberta e um livro foi escolhido nela, ele vai junto para o servidor
+      // conferir com a etiqueta ("Livro errado!" se forem diferentes).
+      const escolhido = listaAberta() ? livroDaLista().value : "";
+      await concluir({ ...dadosComuns(), uid_livro: uid, ...(escolhido ? { livro_id: escolhido } : {}) });
     } catch (e) {
       mostrar(e.message, "erro");
+      travado = false;
       ocupado(false);
     }
   }
 
+  // ---------- Lista de livros (escondida até clicar em "Escolher na lista") ----------
+  const listaAberta = () => !el.painelLista.classList.contains("d-none");
+  const livroDaLista = () => (modo === "emprestimo" ? el.livroEmp : el.livroDev);
+  function alternarLista() {
+    const abrir = !listaAberta();
+    el.painelLista.classList.toggle("d-none", !abrir);
+    el.lista.setAttribute("aria-expanded", String(abrir));
+    el.lista.textContent = abrir ? "✖ Fechar lista" : "📋 Escolher na lista";
+    if (abrir) {
+      const caixa = livroDaLista().parentElement.querySelector(".pesq-caixa input");
+      if (caixa) caixa.focus();
+    }
+  }
+
   async function porLista() {
+    if (travado) return;
     try {
       const comuns = dadosComuns();
-      const livroId = (modo === "emprestimo" ? el.livroEmp : el.livroDev).value;
+      const livroId = livroDaLista().value;
       if (!livroId) throw new Error("Escolha o livro na lista.");
+      travado = true;
+      pararEspera();
       ocupado(true);
       mostrar("Registrando…");
       await concluir({ ...comuns, livro_id: livroId });
     } catch (e) {
       mostrar(e.message, "erro");
+      travado = false;
       ocupado(false);
     }
   }
 
   function trocarModo(novo) {
-    cancelarEspera("Leitura cancelada.");
+    if (travado) return;
+    cancelarLeitura();
     modo = novo;
     el.painelEmp.classList.toggle("d-none", novo !== "emprestimo");
     el.painelDev.classList.toggle("d-none", novo !== "devolucao");
+    el.listaEmp.classList.toggle("d-none", novo !== "emprestimo");
+    el.listaDev.classList.toggle("d-none", novo !== "devolucao");
     document.querySelectorAll("[data-modo]").forEach((b) => {
       const ativo = b.dataset.modo === novo;
       b.classList.toggle("btn-primary", ativo);
       b.classList.toggle("btn-outline-primary", !ativo);
     });
     mostrar("");
-    ocupado(false);
   }
 
   document.querySelectorAll("[data-modo]").forEach((b) => b.addEventListener("click", () => trocarModo(b.dataset.modo)));
-  el.rfid.addEventListener("click", porRfid);
+  el.rfid.addEventListener("click", lerEtiqueta);
+  el.lista.addEventListener("click", alternarLista);
   el.manual.addEventListener("click", porLista);
-  el.cancelar.addEventListener("click", () => cancelarEspera("Leitura cancelada."));
+  el.cancelar.addEventListener("click", cancelarLeitura);
+  el.aluno.addEventListener("change", () => mostrar(""));
 
   conectar(); // já conecta ao abrir a página
 })();

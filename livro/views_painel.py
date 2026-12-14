@@ -7,6 +7,7 @@ from django.core.paginator import Paginator
 from django.http import JsonResponse
 from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Q
+from django.forms.models import model_to_dict
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils import timezone
@@ -83,10 +84,24 @@ def livros(request):
     })
 
 
+# Campos copiados ao adicionar mais um exemplar de um livro já cadastrado.
+CAMPOS_DO_EXEMPLAR = ["isbn", "nome", "autor", "co_autor", "categoria", "editora",
+                      "data_publicacao", "edicao", "numero_paginas", "idioma", "descricao"]
+
+
 def _salvar_livro(request, livro=None):
-    form = LivroForm(request.POST or None, request.FILES or None, instance=livro)
+    # "+ Exemplar": ?copiar=<pk> preenche o formulário com os dados do livro; só falta a etiqueta.
+    origem = None
+    if livro is None and str(request.GET.get("copiar", "")).isdigit():
+        origem = Livro.objects.filter(pk=request.GET["copiar"]).first()
+    inicial = model_to_dict(origem, fields=CAMPOS_DO_EXEMPLAR) if origem else None
+    form = LivroForm(request.POST or None, request.FILES or None, instance=livro, initial=inicial)
     if request.method == "POST" and form.is_valid():
         salvo = form.save()
+        # O exemplar novo usa a mesma capa (o mesmo arquivo), se não enviaram outra foto.
+        if origem and origem.img and not salvo.img and not form.cleaned_data.get("usar_capa_isbn"):
+            salvo.img = origem.img.name
+            salvo.save(update_fields=["img"])
         # Capa pelo ISBN: só se o bibliotecário marcou e não enviou uma foto própria.
         if form.cleaned_data.get("usar_capa_isbn") and salvo.isbn and not request.FILES.get("img"):
             capa = reduzir_capa(isbn_api.baixar_capa(salvo.isbn) or b"", f"isbn_{salvo.isbn}.jpg")
@@ -96,10 +111,12 @@ def _salvar_livro(request, livro=None):
                 messages.warning(request, "Não foi possível baixar a capa pelo ISBN. Envie uma foto da capa.")
         messages.success(request, f"Livro “{salvo.nome}” {'atualizado' if livro else 'cadastrado'} com sucesso.")
         if "salvar_e_novo" in request.POST:
+            if origem:  # continua adicionando exemplares do mesmo livro
+                return redirect(f"{reverse('painel_livro_novo')}?copiar={origem.pk}")
             return redirect("painel_livro_novo")
         return redirect("painel_livros")
     return render(request, "livro/painel/livro_form.html", {
-        "aba": "livros", "form": form, "livro": livro,
+        "aba": "livros", "form": form, "livro": livro, "origem": origem,
         "sem_categorias": not Categoria.objects.exists(),
     })
 

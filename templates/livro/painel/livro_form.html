@@ -2,7 +2,11 @@
 {% load static estatico %}
 {% block title %}{% if livro %}Editar livro{% else %}Cadastrar livro{% endif %}{% endblock %}
 {% block painel %}
-<h5 class="mb-3">{% if livro %}Editar “{{ livro.nome }}”{% else %}Cadastrar livro novo{% endif %}</h5>
+<h5 class="mb-3">{% if livro %}Editar “{{ livro.nome }}”{% elif origem %}Adicionar exemplar de “{{ origem.nome }}”{% else %}Cadastrar livro novo{% endif %}</h5>
+{% if origem %}
+<div class="alert alert-info py-2 small">Os dados já vieram preenchidos do livro “{{ origem.nome }}”{% if origem.img %}, e a capa será a mesma{% endif %}.
+  <strong>Só falta ler a etiqueta deste exemplar</strong> e salvar. Para cadastrar várias cópias seguidas, use “Salvar e cadastrar outro”.</div>
+{% endif %}
 
 {% if sem_categorias %}
 <div class="alert alert-warning py-2">Ainda não há categorias. <a href="{% url 'painel_categorias' %}">Crie uma categoria</a> antes de cadastrar o livro.</div>
@@ -60,7 +64,8 @@
     <div class="col-md-4">{% include "livro/painel/_campo.html" with campo=form.idioma %}</div>
     <div class="col-12">{% include "livro/painel/_campo.html" with campo=form.descricao %}</div>
     <div class="col-12">
-      {% if livro.img %}<img src="{{ livro.img.url }}" alt="Capa atual" class="mb-2 rounded border" style="height:120px">{% endif %}
+      {% if livro.img %}<img src="{{ livro.img.url }}" alt="Capa atual" class="mb-2 rounded border" style="height:120px">
+      {% elif origem.img %}<img src="{{ origem.img.url }}" alt="Capa que será usada" class="mb-2 rounded border" style="height:120px">{% endif %}
       {% include "livro/painel/_campo.html" with campo=form.img %}
     </div>
   </div>

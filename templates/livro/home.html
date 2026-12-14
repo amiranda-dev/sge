@@ -72,7 +72,8 @@
             <h6 class="card-title mb-1">{{ livro.nome }}</h6>
             <p class="small text-muted mb-1">Autor: {{ livro.autor }}</p>
             <p class="small mb-2"><a class="text-decoration-none" href="{% url 'home' %}?categoria={{ livro.categoria_id }}">{{ livro.categoria }}</a></p>
-            {% if livro.emprestado %}<span class="badge text-bg-danger">Emprestado</span>
+            {% if not livro.exemplares_livres %}<span class="badge text-bg-danger">Emprestado{% if livro.total_exemplares > 1 %} (0 de {{ livro.total_exemplares }}){% endif %}</span>
+            {% elif livro.total_exemplares > 1 %}<span class="badge text-bg-success">Disponível: {{ livro.exemplares_livres }} de {{ livro.total_exemplares }}</span>
             {% else %}<span class="badge text-bg-success">Disponível</span>{% endif %}
           </div>
           <div class="card-footer bg-white border-0">

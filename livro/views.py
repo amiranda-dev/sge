@@ -1,11 +1,12 @@
 import json
 import re
+from collections import Counter
 from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.db import transaction
-from django.db.models import Count, Q
+from django.db.models import Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -13,7 +14,7 @@ from django.views.decorators.http import require_POST
 
 from usuarios.models import Usuario
 
-from . import emails
+from . import emails, exemplares
 from .models import Categoria, Emprestimo, Livro
 
 UID_RE = re.compile(r"^[0-9a-f]{4,20}$")
@@ -61,7 +62,13 @@ def home(request):
     if not request.user.is_authenticated:
         return redirect("login")
     livros = Livro.objects.select_related("categoria")
-    categorias = Categoria.objects.annotate(qtd=Count("livros")).filter(qtd__gt=0)
+    # Exemplares iguais contam como um título só (ver livro/exemplares.py).
+    titulos_do_acervo = exemplares.agrupar(
+        Livro.objects.only("pk", "nome", "autor", "isbn", "img", "emprestado", "categoria_id"))
+    qtd_por_categoria = Counter(t.categoria_id for t in titulos_do_acervo)
+    categorias = list(Categoria.objects.filter(pk__in=qtd_por_categoria))
+    for c in categorias:
+        c.qtd = qtd_por_categoria[c.pk]
     atual = None
     cat_id = request.GET.get("categoria", "")
     if cat_id.isdigit():
@@ -76,11 +83,13 @@ def home(request):
     situacao = request.GET.get("situacao", "")
     if situacao not in SITUACOES_ACERVO:
         situacao = ""
-    contagem = livros.aggregate(
-        todos=Count("pk"), disponivel=Count("pk", filter=Q(emprestado=False)),
-        emprestado=Count("pk", filter=Q(emprestado=True)))
+    # Um cartão por título; "Disponíveis" = ao menos 1 exemplar livre, "Emprestados" = todos fora.
+    titulos = exemplares.agrupar(livros)
+    contagem = {"todos": len(titulos),
+                "disponivel": sum(1 for t in titulos if t.exemplares_livres),
+                "emprestado": sum(1 for t in titulos if not t.exemplares_livres)}
     if situacao:
-        livros = livros.filter(emprestado=(situacao == "emprestado"))
+        titulos = [t for t in titulos if bool(t.exemplares_livres) == (situacao == "disponivel")]
 
     def link(**muda):
         """Endereço do acervo mantendo os filtros atuais, trocando só o que for pedido."""
@@ -93,7 +102,7 @@ def home(request):
         for chave, rotulo in [("", "Todos"), *SITUACOES_ACERVO.items()]
     ]
     return render(request, "livro/home.html", {
-        "livros": livros,
+        "livros": titulos,
         "categorias": categorias,
         "categoria_atual": atual,
         "busca": busca,
@@ -103,23 +112,31 @@ def home(request):
         "sufixo_situacao": f"&situacao={situacao}" if situacao else "",
         "link_limpar": link(q=""),
         "link_todos_livros": link(categoria="", q=""),
-        "total_acervo": Livro.objects.count(),
+        "total_acervo": len(titulos_do_acervo),
     })
 
 
 @login_required
 def detalhe(request, pk):
     livro = get_object_or_404(Livro.objects.select_related("categoria"), pk=pk)
+    copias = exemplares.exemplares_de(livro)
+    livres = sum(1 for l in copias if not l.emprestado)
     # Privacidade (LGPD): só o bibliotecário vê quem pegou o livro. O aluno vê "Você" nos
     # próprios empréstimos e "Outro leitor" nos demais; o nome dos outros nem vai para a página.
     ver_nomes = request.user.has_perm("livro.view_emprestimo")
-    historico = list(livro.emprestimos.select_related("usuario") if ver_nomes else livro.emprestimos.all())
+    # O histórico junta todos os exemplares do livro.
+    emps = Emprestimo.objects.filter(livro__in=copias)
+    historico = list(emps.select_related("usuario") if ver_nomes else emps)
     for e in historico:
         if ver_nomes:
             e.leitor = e.usuario.nome
         else:
             e.leitor = "Você" if e.usuario_id == request.user.pk else "Outro leitor"
-    return render(request, "livro/detalhe.html", {"livro": livro, "historico": historico, "ver_nomes": ver_nomes})
+    return render(request, "livro/detalhe.html", {
+        "livro": livro, "historico": historico, "ver_nomes": ver_nomes,
+        "total_exemplares": len(copias), "exemplares_livres": livres,
+        "outros_exemplares": [l for l in copias if l.pk != livro.pk],
+    })
 
 
 @login_required

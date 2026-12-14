@@ -12,9 +12,19 @@
     {% if livro.co_autor %}<p class="mb-1"><strong>Co-autor:</strong> {{ livro.co_autor }}</p>{% endif %}
     <p class="mb-1"><strong>Categoria:</strong> {{ livro.categoria }}</p>
     <p class="mb-3"><strong>Descrição:</strong><br>{{ livro.descricao|linebreaksbr|default:"—" }}</p>
-    {% if livro.emprestado %}<span class="badge text-bg-danger">Emprestado</span>
-    {% else %}<span class="badge text-bg-success">Disponível</span>
+    {% if total_exemplares > 1 %}<p class="mb-2"><strong>Exemplares:</strong> {{ total_exemplares }} na biblioteca</p>{% endif %}
+    {% if not exemplares_livres %}<span class="badge text-bg-danger">Emprestado{% if total_exemplares > 1 %} (0 de {{ total_exemplares }}){% endif %}</span>
+    {% else %}<span class="badge text-bg-success">Disponível{% if total_exemplares > 1 %}: {{ exemplares_livres }} de {{ total_exemplares }}{% endif %}</span>
     <p class="small text-muted mt-3 mb-0">Para pegar este livro, leve-o até o bibliotecário. Você receberá um e-mail com a data de devolução.</p>{% endif %}
+    {% if ver_nomes and outros_exemplares %}
+    <details class="small mt-3">
+      <summary>Ver os {{ total_exemplares }} exemplares (etiquetas)</summary>
+      <ul class="mb-0 mt-2">
+        <li>Este: {% if livro.idtag %}<code>{{ livro.idtag }}</code>{% else %}sem etiqueta{% endif %} · {% if livro.emprestado %}emprestado{% else %}disponível{% endif %}</li>
+        {% for l in outros_exemplares %}<li><a href="{% url 'detalhe' l.pk %}">{% if l.idtag %}<code>{{ l.idtag }}</code>{% else %}sem etiqueta{% endif %}</a> · {% if l.emprestado %}emprestado{% else %}disponível{% endif %}</li>{% endfor %}
+      </ul>
+    </details>
+    {% endif %}
   </div>
 </div>
 

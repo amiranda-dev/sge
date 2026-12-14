@@ -42,6 +42,7 @@
       <td>{% if l.idtag %}<code class="small">{{ l.idtag }}</code>{% else %}<span class="badge text-bg-warning">sem etiqueta</span>{% endif %}</td>
       <td>{% if l.emprestado %}<span class="badge text-bg-danger">Com {{ l.usuario.nome|default:"?" }}</span>{% else %}<span class="badge text-bg-success">Disponível</span>{% endif %}</td>
       <td class="text-end text-nowrap">
+        {% if perms.livro.add_livro %}<a class="btn btn-outline-success btn-sm" href="{% url 'painel_livro_novo' %}?copiar={{ l.pk }}" title="Cadastrar mais um exemplar deste livro (copia os dados; só falta a etiqueta)">+ Exemplar</a>{% endif %}
         {% if perms.livro.change_livro %}<a class="btn btn-outline-primary btn-sm" href="{% url 'painel_livro_editar' l.pk %}">Editar</a>{% endif %}
         {% if perms.livro.delete_livro %}<a class="btn btn-outline-danger btn-sm" href="{% url 'painel_livro_excluir' l.pk %}">Excluir</a>{% endif %}
       </td>

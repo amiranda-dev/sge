@@ -1225,3 +1225,91 @@ class EmprestimoApagadoNoAdminTests(BaseTestCase):
         self.livro.refresh_from_db()
         self.assertFalse(self.livro.emprestado)
 
+
+class ExemplaresTests(BaseTestCase):
+    """Vários exemplares do mesmo livro aparecem juntos para o aluno, com "Disponível X de Y"."""
+    def setUp(self):
+        super().setUp()
+        # 3 exemplares de "Sagarana" (mesmo ISBN; um com título digitado diferente) e 1 emprestado
+        self.sag = [Livro.objects.create(nome=n, autor="Guimarães Rosa", categoria=self.cat,
+                                         isbn="9788535908770", idtag=f"aa{i}")
+                    for i, n in enumerate(["Sagarana", "Sagarana", "SAGARANA (exemplar 3)"])]
+        self.sag[0].emprestado, self.sag[0].usuario = True, self.aluno
+        self.sag[0].save()
+        # sem ISBN: junta por título + autor, ignorando maiúsculas e espaços
+        self.dom = [Livro.objects.create(nome=n, autor=a, categoria=self.cat)
+                    for n, a in [("Dom Casmurro", "Machado de Assis"), ("dom  casmurro", "MACHADO DE ASSIS")]]
+        for l in self.dom:
+            l.emprestado, l.usuario = True, self.aluno
+            l.save()
+
+    def cartoes(self, **params):
+        self.entrar("aluno@ceti.br")
+        return self.client.get(reverse("home"), params)
+
+    def test_um_cartao_por_titulo_com_disponivel_x_de_y(self):
+        r = self.cartoes()
+        nomes = [l.nome for l in r.context["livros"]]
+        self.assertEqual(len([n for n in nomes if "agarana" in n.lower()]), 1)
+        self.assertEqual(len([n for n in nomes if "casmurro" in n.lower()]), 1)
+        self.assertContains(r, "Disponível: 2 de 3")
+        self.assertContains(r, "Emprestado (0 de 2)")
+        # Python 3, Django, Sagarana e Dom Casmurro
+        self.assertEqual(r.context["total_acervo"], 4)
+        self.assertEqual(r.context["categorias"][0].qtd, 4)
+
+    def test_filtros_contam_titulos(self):
+        r = self.cartoes()
+        qtd = {o["rotulo"]: o["qtd"] for o in r.context["opcoes_situacao"]}
+        self.assertEqual(qtd, {"Todos": 4, "Disponíveis": 3, "Emprestados": 1})
+        disp = [l.nome for l in self.cartoes(situacao="disponivel").context["livros"]]
+        self.assertTrue(any("agarana" in n.lower() for n in disp))  # 2 de 3 livres
+        emp = [l.nome for l in self.cartoes(situacao="emprestado").context["livros"]]
+        self.assertEqual(emp, ["Dom Casmurro"])
+
+    def test_cartao_leva_a_um_exemplar_disponivel(self):
+        sag = next(l for l in self.cartoes().context["livros"] if "agarana" in l.nome.lower())
+        self.assertFalse(sag.emprestado)
+
+    def test_detalhe_mostra_exemplares_e_historico_de_todos(self):
+        Emprestimo.objects.create(livro=self.sag[0], usuario=self.aluno)
+        Emprestimo.objects.create(livro=self.sag[1], usuario=self.aluno, data_devolucao=timezone.now())
+        self.entrar("aluno@ceti.br")
+        r = self.client.get(reverse("detalhe", args=[self.sag[2].pk]))
+        self.assertContains(r, "3 na biblioteca")
+        self.assertContains(r, "Disponível: 2 de 3")
+        self.assertEqual(len(r.context["historico"]), 2)
+        self.assertNotContains(r, "aa0")  # aluno não vê as etiquetas
+        self.client.logout()
+        self.entrar("bib@ceti.br")
+        self.assertContains(self.client.get(reverse("detalhe", args=[self.sag[2].pk])), "aa0")
+
+    def test_livro_unico_continua_como_antes(self):
+        self.entrar("aluno@ceti.br")
+        r = self.client.get(reverse("detalhe", args=[self.livro.pk]))
+        self.assertNotContains(r, "na biblioteca")
+        self.assertNotContains(r, " de 1")
+
+    def test_mais_um_exemplar_copia_os_dados_e_a_capa(self):
+        self.sag[1].img = "capa_livro/sagarana.jpg"
+        self.sag[1].save()
+        self.entrar("bib@ceti.br")
+        url = reverse("painel_livro_novo") + f"?copiar={self.sag[1].pk}"
+        r = self.client.get(url)
+        self.assertContains(r, "Adicionar exemplar de")
+        form = r.context["form"]
+        self.assertEqual(form.initial["nome"], "Sagarana")
+        self.assertEqual(form.initial["isbn"], "9788535908770")
+        self.assertNotIn("idtag", form.initial)
+        dados = {k: v for k, v in form.initial.items() if v is not None}
+        dados.update(categoria=self.cat.pk, idtag="bb99", data_publicacao="2020-01-01", salvar_e_novo="1")
+        r = self.client.post(url, dados)
+        self.assertRedirects(r, url, fetch_redirect_response=False)
+        novo = Livro.objects.get(idtag="bb99")
+        self.assertEqual((novo.nome, novo.isbn, novo.img.name), ("Sagarana", "9788535908770", "capa_livro/sagarana.jpg"))
+        self.assertFalse(novo.emprestado)
+
+    def test_lista_do_painel_tem_botao_de_exemplar(self):
+        self.entrar("bib@ceti.br")
+        self.assertContains(self.client.get(reverse("painel_livros")),
+                            reverse("painel_livro_novo") + f"?copiar={self.livro.pk}")

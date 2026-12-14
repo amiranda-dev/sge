@@ -113,6 +113,7 @@ def home(request):
         "link_limpar": link(q=""),
         "link_todos_livros": link(categoria="", q=""),
         "total_acervo": len(titulos_do_acervo),
+        "exemplares_na_lista": sum(t.total_exemplares for t in titulos),
     })
 
 

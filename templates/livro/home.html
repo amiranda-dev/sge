@@ -54,7 +54,7 @@
   {# Livros #}
   <section class="col-md-9">
     <h5 class="mb-3 titulo-pagina">{% if busca %}Resultados para “{{ busca }}”{% if categoria_atual %} em {{ categoria_atual.nome }}{% endif %}{% elif categoria_atual %}{{ categoria_atual.nome }}{% else %}Todos os livros{% endif %}
-      <span class="text-muted small fw-normal">· {{ livros|length }} livro(s){% if situacao == "disponivel" %} disponível(is){% elif situacao == "emprestado" %} emprestado(s){% endif %}</span></h5>
+      <span class="text-muted small fw-normal">· {{ livros|length }} livro(s){% if situacao == "disponivel" %} disponível(is){% elif situacao == "emprestado" %} emprestado(s){% endif %}{% if exemplares_na_lista > livros|length %} ({{ exemplares_na_lista }} exemplares){% endif %}</span></h5>
     {# Filtro de situação: Todos / Disponíveis / Emprestados #}
     <nav class="filtro-situacao mb-3" aria-label="Filtrar por situação">
       {% for o in opcoes_situacao %}

@@ -1324,6 +1324,15 @@ class ExemplaresTests(BaseTestCase):
         self.assertEqual(r.redirect_chain[-1][0], reverse("painel_livros"))
         self.assertContains(r, "Agora são 3 exemplares")
 
+    def test_contagem_de_titulos_e_exemplares(self):
+        self.entrar("aluno@ceti.br")
+        self.assertContains(self.client.get(reverse("home")), "4 livro(s) (7 exemplares)")
+        self.client.logout()
+        self.entrar("bib@ceti.br")
+        r = self.client.get(reverse("painel"))
+        self.assertEqual((r.context["total_titulos"], r.context["total_livros"]), (4, 7))
+        self.assertContains(r, "4 título(s) e 7 exemplar(es)")
+
     def test_lista_do_painel_tem_botao_de_exemplar(self):
         self.entrar("bib@ceti.br")
         self.assertContains(self.client.get(reverse("painel_livros")),

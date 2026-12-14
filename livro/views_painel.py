@@ -45,6 +45,8 @@ def inicio(request):
     abertos = Emprestimo.objects.filter(data_devolucao__isnull=True)
     return render(request, "livro/painel/inicio.html", {
         "aba": "inicio",
+        # Títulos = livros diferentes; exemplares = cópias (cada uma com sua etiqueta).
+        "total_titulos": len(exemplares.agrupar(Livro.objects.only("pk", "nome", "autor", "isbn", "img", "emprestado"))),
         "total_livros": Livro.objects.count(),
         "sem_etiqueta": Livro.objects.filter(idtag__isnull=True).count(),
         "emprestados": abertos.count(),

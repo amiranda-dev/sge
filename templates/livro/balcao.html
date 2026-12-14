@@ -15,9 +15,9 @@
   <div class="card shadow-sm card-destaque"><div class="card-body">
     <div id="painel-emprestimo">
       <label class="form-label small" for="aluno">Aluno</label>
-      <select class="form-select form-select-sm mb-3" id="aluno" data-pesquisavel="Digite o nome, a matrícula ou o e-mail do aluno…">
+      <select class="form-select form-select-sm mb-3" id="aluno" data-pesquisavel="Digite o nome ou o e-mail do aluno…">
         <option value="">Escolha o aluno…</option>
-        {% for a in alunos %}<option value="{{ a.pk }}">{{ a.nome }}{% if a.serie_turma_curta %} — {{ a.serie_turma_curta }}{% endif %}{% if a.matricula %} — mat. {{ a.matricula }}{% endif %} — {{ a.email }}</option>{% endfor %}
+        {% for a in alunos %}<option value="{{ a.pk }}">{{ a.nome }}{% if a.serie_turma_curta %} — {{ a.serie_turma_curta }}{% endif %} — {{ a.email }}</option>{% endfor %}
       </select>
     </div>
 

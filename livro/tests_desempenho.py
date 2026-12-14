@@ -16,8 +16,7 @@ class ConsultasPorTelaTests(BaseTestCase):
         cats = [Categoria.objects.get_or_create(nome=f"Cat {i}")[0] for i in range(3)]
         for i in range(n):
             livro = Livro.objects.create(nome=f"Livro {n}-{i}", autor="Autor", categoria=cats[i % 3])
-            aluno = Usuario.objects.create_user(f"a{n}-{i}@ceti.br", None, nome=f"Aluno {i}",
-                                                matricula=f"{n}{i:04d}", serie="1", turma="A")
+            aluno = Usuario.objects.create_user(f"a{n}-{i}@ceti.br", None, nome=f"Aluno {i}", serie="1", turma="A")
             emp = Emprestimo.objects.create(livro=livro, usuario=aluno if i % 2 else self.aluno)
             if i % 2:
                 livro.emprestado, livro.usuario = True, aluno

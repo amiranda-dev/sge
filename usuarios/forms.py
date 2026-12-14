@@ -1,5 +1,3 @@
-import re
-
 from django import forms
 from django.contrib.auth import authenticate
 from django.contrib.auth.password_validation import validate_password
@@ -15,28 +13,19 @@ class CadastroForm(forms.ModelForm):
 
     class Meta:
         model = Usuario
-        fields = ["nome", "email", "matricula", "serie"]
+        fields = ["nome", "email", "serie"]
         labels = {"nome": "Nome completo", "email": "E-mail"}
         widgets = {
             "nome": forms.TextInput(attrs={"placeholder": "Nome..."}),
             "email": forms.EmailInput(attrs={"placeholder": "E-mail..."}),
-            "matricula": forms.TextInput(attrs={"placeholder": "ex.: 2024001", "autocomplete": "off"}),
             "serie": forms.RadioSelect,
         }
-        error_messages = {"matricula": {"unique": "Esta matrícula já está cadastrada."}}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        # No cadastro do aluno, matrícula e série são obrigatórias (a turma não é pedida).
-        for campo in ("matricula", "serie"):
-            self.fields[campo].required = True
+        # No cadastro do aluno, a série é obrigatória (a turma não é pedida).
+        self.fields["serie"].required = True
         self.fields["serie"].choices = Usuario.SERIES  # sem a opção vazia “---------”
-
-    def clean_matricula(self):
-        matricula = self.cleaned_data["matricula"].strip()
-        if not re.fullmatch(r"[0-9A-Za-z./-]{3,20}", matricula):
-            raise forms.ValidationError("Matrícula inválida. Use só números e letras, sem espaços.")
-        return matricula
 
     def clean_email(self):
         # Guarda sempre em minúsculo: "Ana@Gmail.com" e "ana@gmail.com" são o mesmo e-mail.

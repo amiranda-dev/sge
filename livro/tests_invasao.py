@@ -114,7 +114,7 @@ class AcessoIndevidoTests(BaseTestCase):
     def test_bibliotecario_nao_promove_aluno_a_administrador(self):
         self.entrar("bib@ceti.br")
         self.client.post(reverse("painel_aluno_editar", args=[self.aluno.pk]), {
-            "nome": "Aluno Teste", "email": "aluno@ceti.br", "matricula": "2024001", "serie": "1",
+            "nome": "Aluno Teste", "email": "aluno@ceti.br", "serie": "1",
             "is_active": "on", "is_staff": "on", "is_superuser": "on", "groups": "1", "senha": ""})
         self.aluno.refresh_from_db()
         self.assertFalse(self.aluno.is_staff or self.aluno.is_superuser or self.aluno.groups.exists())
@@ -175,7 +175,7 @@ class DesbloqueioTests(BaseTestCase):
         bib = Client()
         bib.login(email="bib@ceti.br", password="Senha#12345")
         bib.post(reverse("painel_aluno_editar", args=[self.aluno.pk]), {
-            "nome": "Aluno Teste", "email": "aluno@ceti.br", "matricula": "2024001", "serie": "1",
+            "nome": "Aluno Teste", "email": "aluno@ceti.br", "serie": "1",
             "is_active": "on", "senha": "girafa4827"})
         r = self.client.post(reverse("login"), {"email": "aluno@ceti.br", "senha": "girafa4827"})
         self.assertEqual(r.status_code, 302)

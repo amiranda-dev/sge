@@ -3,7 +3,7 @@
 {% block painel %}
 <form class="row g-2 mb-3" method="get">
   <div class="col-md-8"><input class="form-control form-control-sm" type="search" name="q" value="{{ q }}"
-       placeholder="Buscar por nome, e-mail ou matrícula…" aria-label="Buscar aluno"></div>
+       placeholder="Buscar por nome ou e-mail…" aria-label="Buscar aluno"></div>
   <div class="col-md-4 d-flex gap-1">
     <button class="btn btn-primary btn-sm flex-fill" type="submit">Buscar</button>
     {% if q %}<a class="btn btn-outline-secondary btn-sm" href="{% url 'painel_alunos' %}" title="Limpar busca">✕</a>{% endif %}
@@ -18,14 +18,13 @@
 <div class="table-responsive card shadow-sm">
 <table class="table table-sm table-hover align-middle mb-0">
   <thead class="table-light"><tr>
-    <th>Nome</th><th>Série/Turma</th><th>Matrícula</th><th>E-mail</th><th>Livros agora</th><th class="text-end">Ações</th>
+    <th>Nome</th><th>Série/Turma</th><th>E-mail</th><th>Livros agora</th><th class="text-end">Ações</th>
   </tr></thead>
   <tbody>
   {% for a in pagina %}
     <tr class="{% if not a.is_active %}text-muted{% endif %}">
       <td>{{ a.nome }}{% if not a.is_active %} <span class="badge text-bg-secondary">desativado</span>{% endif %}</td>
       <td class="small">{{ a.serie_turma_curta|default:"—" }}</td>
-      <td class="small">{{ a.matricula|default:"—" }}</td>
       <td class="small">{{ a.email }}</td>
       <td>{% if a.com_livro %}<a class="badge text-bg-warning text-decoration-none" href="{% url 'painel_emprestimos' %}?q={{ a.email|urlencode }}">{{ a.com_livro }}</a>{% else %}<span class="small text-muted">0</span>{% endif %}</td>
       <td class="text-end text-nowrap">
@@ -50,5 +49,5 @@
   </ul>
 </nav>
 {% endif %}
-<p class="small text-muted mt-3 mb-0">Só o bibliotecário cria contas de alunos. Cadastre o aluno com os dados que ele informar (nome, e-mail, matrícula e série) e combine com ele a senha inicial; depois ele pode trocá-la em Menu → Alterar senha.</p>
+<p class="small text-muted mt-3 mb-0">Só o bibliotecário cria contas de alunos. Cadastre o aluno com os dados que ele informar (nome completo, e-mail e série) e combine com ele a senha inicial; depois ele pode trocá-la em Menu → Alterar senha.</p>
 {% endblock %}

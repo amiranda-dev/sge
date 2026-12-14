@@ -106,7 +106,7 @@ class SqlInjectionTests(BaseTestCase):
     def test_cadastro_guarda_payload_como_texto(self):
         p = "Robert'); DROP TABLE usuarios_usuario;--"
         r = self.client.post(reverse("cadastro"), {"nome": p, "email": "bobby@ceti.br", "senha": "Segura#98765",
-                                                   "matricula": "2024777", "serie": "1", "turma": "A"})
+                                                   "serie": "1", "turma": "A"})
         self.assertRedirects(r, reverse("login"))
         self.assertEqual(Usuario.objects.get(email="bobby@ceti.br").nome, p)  # salvo literalmente
         self.assertIn("usuarios_usuario", connection.introspection.table_names())
@@ -128,7 +128,7 @@ class OutrosAtaquesTests(BaseTestCase):
     def test_cadastro_nao_vira_administrador(self):
         self.client.post(reverse("cadastro"), {
             "nome": "Esperto", "email": "esperto@ceti.br", "senha": "Segura#98765",
-            "matricula": "2024555", "serie": "1", "turma": "A",
+            "serie": "1", "turma": "A",
             "is_staff": "on", "is_superuser": "on", "groups": "1"})
         u = Usuario.objects.get(email="esperto@ceti.br")
         self.assertFalse(u.is_staff or u.is_superuser or u.groups.exists())

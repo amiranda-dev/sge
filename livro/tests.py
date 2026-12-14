@@ -37,7 +37,7 @@ class BaseTestCase(TestCase):
 class CadastroTests(BaseTestCase):
     def test_cadastro_envia_email_e_criptografa_senha(self):
         mail.outbox.clear()
-        r = self.client.post(reverse("cadastro"), {"nome": "Ana", "email": "ana@ceti.br", "senha": "Segura#98765", "matricula": "2024001", "serie": "2", "turma": "b"})
+        r = self.client.post(reverse("cadastro"), {"nome": "Ana", "email": "ana@ceti.br", "senha": "Segura#98765", "serie": "2", "turma": "b"})
         self.assertRedirects(r, reverse("login"))
         u = Usuario.objects.get(email="ana@ceti.br")
         self.assertNotEqual(u.password, "Segura#98765")
@@ -48,19 +48,19 @@ class CadastroTests(BaseTestCase):
 
     def test_cadastro_nao_quebra_se_o_email_falhar(self):
         with mock.patch("livro.emails.send_mail", side_effect=OSError("smtp fora do ar")):
-            r = self.client.post(reverse("cadastro"), {"nome": "Bia", "email": "bia@ceti.br", "senha": "Segura#98765", "matricula": "2024002", "serie": "2", "turma": "b"})
+            r = self.client.post(reverse("cadastro"), {"nome": "Bia", "email": "bia@ceti.br", "senha": "Segura#98765", "serie": "2", "turma": "b"})
         self.assertRedirects(r, reverse("login"))
         self.assertTrue(Usuario.objects.filter(email="bia@ceti.br").exists())
 
     def test_email_com_maiuscula_consegue_entrar_e_nao_duplica(self):
         dados = {"nome": "Caio", "email": "Caio.Silva@Gmail.com", "senha": "Segura#98765",
-                 "matricula": "2024003", "serie": "1", "turma": "a"}
+                 "serie": "1", "turma": "a"}
         self.assertRedirects(self.client.post(reverse("cadastro"), dados), reverse("login"))
         self.assertTrue(Usuario.objects.filter(email="caio.silva@gmail.com").exists())
         r = self.client.post(reverse("login"), {"email": "CAIO.SILVA@gmail.com", "senha": "Segura#98765"})
         self.assertRedirects(r, reverse("home"))
         self.client.post(reverse("sair"))
-        r = self.client.post(reverse("cadastro"), dict(dados, email="caio.silva@GMAIL.com", matricula="2024004"))
+        r = self.client.post(reverse("cadastro"), dict(dados, email="caio.silva@GMAIL.com", ))
         self.assertContains(r, "Este e-mail já está cadastrado.")
 
     def test_conta_antiga_com_maiuscula_no_email_entra(self):
@@ -70,7 +70,7 @@ class CadastroTests(BaseTestCase):
 
     def test_senha_parecida_com_o_email_e_recusada(self):
         r = self.client.post(reverse("cadastro"), {"nome": "Joaquim Pereira", "email": "joaquimpereira@ceti.br",
-                                                   "senha": "joaquimpereira", "matricula": "2024005",
+                                                   "senha": "joaquimpereira",
                                                    "serie": "1", "turma": "a"})
         self.assertFalse(Usuario.objects.filter(email="joaquimpereira@ceti.br").exists())
         self.assertContains(r, "parecida")
@@ -477,50 +477,52 @@ class ConferenciaLivroTests(BaseTestCase):
 class DadosEscolaresTests(BaseTestCase):
     def dados(self, **extra):
         d = {"nome": "Caio", "email": "caio@ceti.br", "senha": "Segura#98765",
-             "matricula": "2024010", "serie": "3", "turma": " a "}
+             "serie": "3", "turma": " a "}
         d.update(extra)
         return d
 
-    def test_cadastro_salva_matricula_e_serie_sem_turma(self):
+    def test_cadastro_salva_serie_sem_turma(self):
         r = self.client.post(reverse("cadastro"), self.dados())
         self.assertRedirects(r, reverse("login"))
         u = Usuario.objects.get(email="caio@ceti.br")
-        self.assertEqual((u.matricula, u.serie, u.turma), ("2024010", "3", ""))  # turma enviada é ignorada
+        self.assertEqual((u.serie, u.turma), ("3", ""))  # turma enviada é ignorada
         self.assertEqual(u.serie_turma, "3ª série")
         self.assertEqual(u.serie_turma_curta, "3ª")
 
     def test_campos_escolares_sao_obrigatorios(self):
-        r = self.client.post(reverse("cadastro"), self.dados(matricula="", serie="", turma=""))
+        r = self.client.post(reverse("cadastro"), self.dados(serie="", turma=""))
         self.assertEqual(r.status_code, 200)
         self.assertFalse(Usuario.objects.filter(email="caio@ceti.br").exists())
-        self.assertEqual(set(r.context["form"].errors), {"matricula", "serie"})
+        self.assertEqual(set(r.context["form"].errors), {"serie"})
 
-    def test_matricula_repetida_ou_invalida_e_serie_invalida(self):
-        self.client.post(reverse("cadastro"), self.dados())
-        r = self.client.post(reverse("cadastro"), self.dados(email="outro@ceti.br"))
-        self.assertContains(r, "Esta matrícula já está cadastrada.")
-        r = self.client.post(reverse("cadastro"), self.dados(email="x@ceti.br", matricula="12 34"))
-        self.assertContains(r, "Matrícula inválida")
-        r = self.client.post(reverse("cadastro"), self.dados(email="y@ceti.br", matricula="999", serie="9"))
+    def test_serie_invalida_e_matricula_nao_e_mais_pedida(self):
+        r = self.client.post(reverse("cadastro"), self.dados(serie="9"))
         self.assertIn("serie", r.context["form"].errors)
+        r = self.client.get(reverse("cadastro"))
+        self.assertNotIn("matricula", r.context["form"].fields)
+        self.assertNotContains(r, "atrícula")
+        # Mesmo que alguém envie uma matrícula, ela não é guardada (o campo não existe mais).
+        self.client.post(reverse("cadastro"), self.dados())
+        self.assertFalse(hasattr(Usuario.objects.get(email="caio@ceti.br"), "matricula"))
 
-    def test_topo_mostra_serie_e_balcao_mostra_matricula(self):
-        self.aluno.matricula, self.aluno.serie, self.aluno.turma = "2024099", "1", "c"
+    def test_topo_mostra_serie_e_balcao_mostra_serie(self):
+        self.aluno.serie, self.aluno.turma = "1", "c"
         self.aluno.save()
         self.entrar("aluno@ceti.br")
         r = self.client.get(reverse("home"))
         self.assertContains(r, "1ª série")
         self.assertNotContains(r, "Turma C")
-        self.assertNotContains(r, "2024099")  # matrícula não aparece no topo
         self.client.logout()
         self.entrar("bib@ceti.br")
-        self.assertContains(self.client.get(reverse("balcao")), "Aluno Teste — 1ª — mat. 2024099")
+        r = self.client.get(reverse("balcao"))
+        self.assertContains(r, "Aluno Teste — 1ª — aluno@ceti.br")
+        self.assertNotContains(r, "mat.")
 
     def test_bibliotecario_e_usuarios_antigos_sem_dados_escolares(self):
         self.entrar("bib@ceti.br")
         self.assertNotContains(self.client.get(reverse("home")), "Turma")
         self.bib.refresh_from_db()
-        self.assertIsNone(self.bib.matricula)
+        self.assertEqual(self.bib.serie_turma, "")
 
 
 class DiasUteisTests(TestCase):
@@ -713,7 +715,7 @@ class PainelEmprestimosTests(BaseTestCase):
     def setUp(self):
         super().setUp()
         agora = timezone.now()
-        self.outro = Usuario.objects.create_user("bia@ceti.br", "Senha#12345", nome="Bia Souza", matricula="2024777")
+        self.outro = Usuario.objects.create_user("bia@ceti.br", "Senha#12345", nome="Bia Souza")
         # atrasado há 3 dias
         self.atrasado = Emprestimo.objects.create(
             livro=self.livro, usuario=self.aluno, data_emprestimo=agora - timedelta(days=10),
@@ -748,11 +750,11 @@ class PainelEmprestimosTests(BaseTestCase):
         self.assertEqual(len(pega("todos")), 3)
         self.assertEqual(len(pega("<script>")), 2)  # valor inválido volta para "atuais"
 
-    def test_busca_por_aluno_matricula_e_livro(self):
+    def test_busca_por_aluno_email_e_livro(self):
         self.entrar("bib@ceti.br")
         pega = lambda q: list(self.client.get(self.url, {"situacao": "todos", "q": q}).context["pagina"])
         self.assertEqual(len(pega("bia")), 2)
-        self.assertEqual(pega("2024777")[0].usuario, self.outro)
+        self.assertEqual(pega("bia@ceti")[0].usuario, self.outro)
         self.assertEqual(pega("Python 3"), [self.atrasado])
         self.assertEqual(pega("' OR 1=1 --"), [])
 
@@ -764,7 +766,7 @@ class PainelEmprestimosTests(BaseTestCase):
 class PainelAlunosTests(BaseTestCase):
     """O bibliotecário cadastra o aluno no Painel; o aluno entra com e-mail e senha inicial."""
     def dados(self, **extra):
-        d = {"nome": "Carla Lima", "email": "Carla@ceti.br", "matricula": "2025010", "serie": "3",
+        d = {"nome": "Carla Lima", "email": "Carla@ceti.br", "serie": "3",
              "turma": "c", "senha": "abcd-2345-efgh"}
         d.update(extra)
         return d
@@ -805,12 +807,11 @@ class PainelAlunosTests(BaseTestCase):
     def test_editar_sem_senha_mantem_e_com_senha_troca(self):
         self.entrar("bib@ceti.br")
         url = reverse("painel_aluno_editar", args=[self.aluno.pk])
-        base = {"nome": "Aluno Teste", "email": "aluno@ceti.br", "matricula": "2025001", "serie": "1",
+        base = {"nome": "Aluno Teste", "email": "aluno@ceti.br", "serie": "1",
                 "turma": "a", "is_active": "on", "senha": ""}
         self.assertRedirects(self.client.post(url, base), reverse("painel_alunos"))
         self.aluno.refresh_from_db()
         self.assertTrue(self.aluno.check_password("Senha#12345"))   # senha mantida
-        self.assertEqual(self.aluno.matricula, "2025001")
         self.client.post(url, dict(base, senha="nova-2345-senha"))
         self.aluno.refresh_from_db()
         self.assertTrue(self.aluno.check_password("nova-2345-senha"))
@@ -827,10 +828,11 @@ class PainelAlunosTests(BaseTestCase):
         self.assertEqual(self.client.get(reverse("painel_aluno_editar", args=[self.bib.pk])).status_code, 404)
 
     def test_busca_de_alunos(self):
-        Usuario.objects.create_user("zeca@ceti.br", "Senha#12345", nome="Zeca", matricula="9999", turma="Q")
+        Usuario.objects.create_user("zeca@ceti.br", "Senha#12345", nome="Zeca", turma="Q")
         self.entrar("bib@ceti.br")
         pega = lambda q: [a.nome for a in self.client.get(reverse("painel_alunos"), {"q": q}).context["pagina"]]
-        self.assertEqual(pega("9999"), ["Zeca"])
+        self.assertEqual(pega("zeca@"), ["Zeca"])
+        self.assertEqual(pega("9999"), [])  # matrícula não existe mais
         self.assertNotIn("Bibliotecária", pega(""))
 
 
@@ -897,7 +899,7 @@ class AlterarSenhaTests(BaseTestCase):
     def test_aviso_por_email_quando_o_bibliotecario_define_nova_senha(self):
         self.entrar("bib@ceti.br")
         url = reverse("painel_aluno_editar", args=[self.aluno.pk])
-        base = {"nome": "Aluno Teste", "email": "aluno@ceti.br", "matricula": "2025001", "serie": "1",
+        base = {"nome": "Aluno Teste", "email": "aluno@ceti.br", "serie": "1",
                 "turma": "a", "is_active": "on", "senha": ""}
         mail.outbox.clear()
         self.client.post(url, base)
@@ -954,7 +956,7 @@ class CadastroFechadoTests(BaseTestCase):
 
     def dados(self):
         return {"nome": "Intruso", "email": "intruso@ceti.br", "senha": "Segura#98765",
-                "matricula": "2024999", "serie": "1", "turma": "A"}
+                "serie": "1", "turma": "A"}
 
     def test_login_nao_mostra_criar_conta(self):
         r = self.client.get(reverse("login"))

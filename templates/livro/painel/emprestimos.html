@@ -17,7 +17,7 @@
 <form class="row g-2 mb-3" method="get">
   <input type="hidden" name="situacao" value="{{ situacao }}">
   <div class="col-md-8"><input class="form-control form-control-sm" type="search" name="q" value="{{ q }}"
-       placeholder="Buscar por livro, aluno, matrícula ou e-mail…" aria-label="Buscar"></div>
+       placeholder="Buscar por livro, aluno ou e-mail…" aria-label="Buscar"></div>
   <div class="col-md-4 d-flex gap-1">
     <button class="btn btn-primary btn-sm flex-fill" type="submit">Buscar</button>
     {% if q %}<a class="btn btn-outline-secondary btn-sm" href="?situacao={{ situacao }}" title="Limpar busca">✕</a>{% endif %}
@@ -40,7 +40,7 @@
       <td><a href="{% url 'detalhe' e.livro.pk %}">{{ e.livro.nome }}</a></td>
       <td>
         {{ e.usuario.nome }}
-        <div class="small text-muted">{% if e.usuario.serie_turma_curta %}{{ e.usuario.serie_turma_curta }} · {% endif %}{% if e.usuario.matricula %}mat. {{ e.usuario.matricula }} · {% endif %}{{ e.usuario.email }}</div>
+        <div class="small text-muted">{% if e.usuario.serie_turma_curta %}{{ e.usuario.serie_turma_curta }} · {% endif %}{{ e.usuario.email }}</div>
       </td>
       <td class="small text-nowrap">{{ e.data_emprestimo|date:"d/m/Y H:i" }}</td>
       <td class="small text-nowrap">{{ e.data_prevista|date:"D, d/m/Y"|default:"—" }}</td>

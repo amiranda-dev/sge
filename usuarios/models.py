@@ -46,7 +46,6 @@ class Usuario(AbstractUser):
     img = models.ImageField("Img", upload_to="avatar_usuario/", blank=True, null=True)
 
     # Dados escolares do aluno (vazios para o bibliotecário).
-    matricula = models.CharField("Matrícula", max_length=20, blank=True, null=True, unique=True)
     serie = models.CharField("Série", max_length=1, choices=SERIES, blank=True)
     turma = models.CharField("Turma", max_length=10, blank=True)
 
@@ -63,7 +62,6 @@ class Usuario(AbstractUser):
             self.idtag = self.idtag.strip().lower()
         else:
             self.idtag = None
-        self.matricula = (self.matricula or "").strip() or None  # vazio vira NULL (unique permite vários NULL)
         self.turma = (self.turma or "").strip().upper()
         super().save(*args, **kwargs)
 

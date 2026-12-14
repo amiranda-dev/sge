@@ -1,5 +1,5 @@
 from django.apps import AppConfig
-from django.db.models.signals import post_migrate
+from django.db.models.signals import post_delete, post_migrate
 
 
 def criar_grupo_bibliotecario(sender, **kwargs):
@@ -20,3 +20,6 @@ class LivroConfig(AppConfig):
 
     def ready(self):
         post_migrate.connect(criar_grupo_bibliotecario, sender=self)
+        # Empréstimo apagado (no /admin/ ou junto com o aluno): o livro volta a ficar disponível.
+        from .models import Emprestimo, _emprestimo_apagado
+        post_delete.connect(_emprestimo_apagado, sender=Emprestimo, dispatch_uid="emprestimo_apagado")

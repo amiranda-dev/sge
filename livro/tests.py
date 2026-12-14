@@ -1177,3 +1177,51 @@ class ConferirEtiquetaTests(BaseTestCase):
         self.assertContains(r, "Esta etiqueta já está cadastrada no livro")
         self.assertFalse(Livro.objects.filter(nome="Outro").exists())
 
+
+class EmprestimoApagadoNoAdminTests(BaseTestCase):
+    """Apagar ou editar o empréstimo pelo /admin/ deixa o livro com a situação certa."""
+    def setUp(self):
+        super().setUp()
+        self.emp = Emprestimo.objects.create(livro=self.livro, usuario=self.aluno)
+        self.livro.emprestado, self.livro.usuario = True, self.aluno
+        self.livro.save()
+        self.admin = Usuario.objects.create_superuser("root@ceti.br", "Senha#12345", nome="Admin")
+        self.client.force_login(self.admin)
+
+    def test_apagar_no_admin_libera_o_livro(self):
+        url = reverse("admin:livro_emprestimo_delete", args=[self.emp.pk])
+        self.client.post(url, {"post": "yes"})
+        self.livro.refresh_from_db()
+        self.assertEqual((self.livro.emprestado, self.livro.usuario), (False, None))
+
+    def test_apagar_varios_de_uma_vez_libera_os_livros(self):
+        self.client.post(reverse("admin:livro_emprestimo_changelist"),
+                         {"action": "delete_selected", "_selected_action": [self.emp.pk], "post": "yes"})
+        self.livro.refresh_from_db()
+        self.assertFalse(self.livro.emprestado)
+
+    def test_apagar_o_aluno_libera_o_livro(self):
+        self.aluno.delete()
+        self.livro.refresh_from_db()
+        self.assertEqual((self.livro.emprestado, self.livro.usuario), (False, None))
+
+    def test_apagar_emprestimo_antigo_nao_mexe_no_livro_emprestado(self):
+        antigo = Emprestimo.objects.create(livro=self.livro, usuario=self.aluno,
+                                           data_devolucao=timezone.now())
+        antigo.delete()
+        self.livro.refresh_from_db()
+        self.assertEqual((self.livro.emprestado, self.livro.usuario), (True, self.aluno))
+
+    def test_preencher_devolucao_no_admin_libera_o_livro(self):
+        url = reverse("admin:livro_emprestimo_change", args=[self.emp.pk])
+        agora = timezone.localtime()
+        r = self.client.post(url, {
+            "livro": self.livro.pk, "usuario": self.aluno.pk,
+            "data_emprestimo_0": agora.strftime("%d/%m/%Y"), "data_emprestimo_1": "08:00:00",
+            "data_prevista_0": "", "data_prevista_1": "",
+            "data_devolucao_0": agora.strftime("%d/%m/%Y"), "data_devolucao_1": "09:00:00",
+            "avaliacao": "", "renovacoes": "0"})
+        self.assertEqual(r.status_code, 302, getattr(r, "context", None) and r.context["adminform"].form.errors)
+        self.livro.refresh_from_db()
+        self.assertFalse(self.livro.emprestado)
+

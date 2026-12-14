@@ -71,6 +71,19 @@ class Livro(models.Model):
         return self.nome
 
 
+def sincronizar_livro(livro_id):
+    """Acerta o "Emprestado" e o "Com quem está" do livro pelos empréstimos em aberto.
+    Usado quando um empréstimo é apagado ou editado fora do Balcão (ex.: pelo /admin/)."""
+    aberto = (Emprestimo.objects.filter(livro_id=livro_id, data_devolucao__isnull=True)
+              .order_by("-data_emprestimo").first())
+    Livro.objects.filter(pk=livro_id).update(
+        emprestado=aberto is not None, usuario_id=aberto.usuario_id if aberto else None)
+
+
+def _emprestimo_apagado(sender, instance, **kwargs):
+    sincronizar_livro(instance.livro_id)
+
+
 class Emprestimo(models.Model):
     livro = models.ForeignKey(Livro, on_delete=models.CASCADE, related_name="emprestimos")
     usuario = models.ForeignKey(

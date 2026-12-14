@@ -1309,6 +1309,21 @@ class ExemplaresTests(BaseTestCase):
         self.assertEqual((novo.nome, novo.isbn, novo.img.name), ("Sagarana", "9788535908770", "capa_livro/sagarana.jpg"))
         self.assertFalse(novo.emprestado)
 
+    def test_exemplares_em_sequencia_ate_terminar(self):
+        self.entrar("bib@ceti.br")
+        url = reverse("painel_livro_novo") + f"?copiar={self.livro.pk}"
+        r = self.client.get(url)
+        self.assertContains(r, "Salvar e ler o próximo exemplar")
+        base = {"nome": "Python 3", "autor": "Eric Matthes", "categoria": self.cat.pk, "edicao": 1,
+                "idioma": "PT-BR", "data_publicacao": "2020-01-01"}
+        r = self.client.post(url, dict(base, idtag="cc01", salvar_e_novo="1"), follow=True)
+        self.assertEqual(r.redirect_chain[-1][0], url)
+        self.assertContains(r, "Agora são 2 exemplares")
+        self.assertContains(r, "cadastrados até agora: 2")
+        r = self.client.post(url, dict(base, idtag="cc02"), follow=True)
+        self.assertEqual(r.redirect_chain[-1][0], reverse("painel_livros"))
+        self.assertContains(r, "Agora são 3 exemplares")
+
     def test_lista_do_painel_tem_botao_de_exemplar(self):
         self.entrar("bib@ceti.br")
         self.assertContains(self.client.get(reverse("painel_livros")),

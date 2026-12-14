@@ -79,7 +79,13 @@
   // Pergunta ao servidor se a etiqueta já pertence a outro livro. Se pertencer, limpa o campo e
   // avisa qual é o livro. (Ao salvar, o formulário confere de novo; isto só avisa mais cedo.)
   async function conferir(uid) {
-    const ok = () => { campo.classList.add("is-valid"); mostrar(`Etiqueta lida: ${uid}. Agora é só salvar.`, "ok"); };
+    const ok = () => {
+      campo.classList.add("is-valid");
+      mostrar(`Etiqueta lida: ${uid}. Agora é só salvar.`, "ok");
+      // No cadastro de exemplares, o botão de salvar já fica pronto (é só apertar Enter).
+      const proximo = document.getElementById("btn-salvar-proximo");
+      if (proximo) proximo.focus();
+    };
     if (!botao.dataset.conferir) return ok();
     try {
       const url = `${botao.dataset.conferir}?uid=${encodeURIComponent(uid)}&livro=${encodeURIComponent(botao.dataset.livro || "")}`;

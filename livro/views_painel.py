@@ -15,7 +15,7 @@ from django.views.decorators.http import require_POST
 
 from usuarios.forms import AlunoPainelForm
 
-from . import emails
+from . import emails, exemplares
 from . import isbn as isbn_api
 from .imagens import reduzir_capa
 from .forms import CategoriaForm, LivroForm
@@ -109,14 +109,21 @@ def _salvar_livro(request, livro=None):
                 salvo.img.save(capa.name, capa, save=True)
             else:
                 messages.warning(request, "Não foi possível baixar a capa pelo ISBN. Envie uma foto da capa.")
+        if origem:
+            total = len(exemplares.exemplares_de(salvo))
+            if "salvar_e_novo" in request.POST:  # volta para a mesma tela, já lendo a próxima etiqueta
+                messages.success(request, f"Exemplar cadastrado. Agora são {total} exemplares de “{salvo.nome}”. "
+                                          "Aproxime a etiqueta do próximo, ou clique em “Terminar”.")
+                return redirect(f"{reverse('painel_livro_novo')}?copiar={origem.pk}")
+            messages.success(request, f"Exemplar cadastrado. Agora são {total} exemplares de “{salvo.nome}”.")
+            return redirect("painel_livros")
         messages.success(request, f"Livro “{salvo.nome}” {'atualizado' if livro else 'cadastrado'} com sucesso.")
         if "salvar_e_novo" in request.POST:
-            if origem:  # continua adicionando exemplares do mesmo livro
-                return redirect(f"{reverse('painel_livro_novo')}?copiar={origem.pk}")
             return redirect("painel_livro_novo")
         return redirect("painel_livros")
     return render(request, "livro/painel/livro_form.html", {
         "aba": "livros", "form": form, "livro": livro, "origem": origem,
+        "exemplares_ja_cadastrados": len(exemplares.exemplares_de(origem)) if origem else 0,
         "sem_categorias": not Categoria.objects.exists(),
     })
 

@@ -1330,8 +1330,8 @@ class ExemplaresTests(BaseTestCase):
         self.client.logout()
         self.entrar("bib@ceti.br")
         r = self.client.get(reverse("painel"))
-        self.assertEqual((r.context["total_titulos"], r.context["total_livros"]), (4, 7))
-        self.assertContains(r, "4 título(s) e 7 exemplar(es)")
+        self.assertEqual(r.context["total_livros"], 7)  # o Painel conta cada exemplar como um livro
+        self.assertContains(r, "7 livro(s) cadastrado(s).")
 
     def test_lista_do_painel_tem_botao_de_exemplar(self):
         self.entrar("bib@ceti.br")

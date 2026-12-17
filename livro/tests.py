@@ -348,6 +348,11 @@ class PainelTests(BaseTestCase):
         r = self.client.get(reverse("painel_livros"), {"situacao": "sem_etiqueta"})
         self.assertContains(r, ">Django<")
         self.assertNotContains(r, "Python 3")
+        # os cartões do Painel abrem a lista: completa ("no acervo") e filtrada ("sem etiqueta")
+        r = self.client.get(reverse("painel"))
+        self.assertRegex(r.content.decode(),
+                         r'<a class="card [^>]*href="/[^"]*\?situacao=sem_etiqueta">')
+        self.assertRegex(r.content.decode(), rf'<a class="card [^>]*href="{reverse("painel_livros")}">')
 
     def test_excluir_livro_protege_historico(self):
         self.entrar("bib@ceti.br")

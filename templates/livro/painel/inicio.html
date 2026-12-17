@@ -2,18 +2,18 @@
 {% block title %}Painel do bibliotecário{% endblock %}
 {% block painel %}
 <div class="row g-3 mb-4">
-  <div class="col-6 col-md-3"><div class="card shadow-sm text-center card-destaque"><div class="card-body">
+  <div class="col-6 col-md-3"><a class="card shadow-sm text-center card-destaque text-decoration-none h-100" href="{% url 'painel_livros' %}"><div class="card-body">
     <div class="fs-3 fw-bold text-primary">{{ total_livros }}</div><div class="small text-muted">livros no acervo</div>
-  </div></div></div>
+  </div></a></div>
   <div class="col-6 col-md-3"><a class="card shadow-sm text-center card-destaque text-decoration-none h-100" href="{% url 'painel_emprestimos' %}"><div class="card-body">
     <div class="fs-3 fw-bold text-primary">{{ emprestados }}</div><div class="small text-muted">emprestados agora</div>
   </div></a></div>
   <div class="col-6 col-md-3"><a class="card shadow-sm text-center card-destaque text-decoration-none h-100 {% if atrasados %}border-danger{% endif %}" href="{% url 'painel_emprestimos' %}?situacao=atrasados"><div class="card-body">
     <div class="fs-3 fw-bold {% if atrasados %}text-danger{% else %}text-body{% endif %}">{{ atrasados }}</div><div class="small text-muted">em atraso</div>
   </div></a></div>
-  <div class="col-6 col-md-3"><div class="card shadow-sm text-center card-destaque {% if sem_etiqueta %}border-warning{% endif %}"><div class="card-body">
-    <div class="fs-3 fw-bold">{{ sem_etiqueta }}</div><div class="small text-muted">livros sem etiqueta</div>
-  </div></div></div>
+  <div class="col-6 col-md-3"><a class="card shadow-sm text-center card-destaque text-decoration-none h-100 {% if sem_etiqueta %}border-warning{% endif %}" href="{% url 'painel_livros' %}?situacao=sem_etiqueta"><div class="card-body">
+    <div class="fs-3 fw-bold text-body">{{ sem_etiqueta }}</div><div class="small text-muted">livros sem etiqueta</div>
+  </div></a></div>
 </div>
 
 <h6 class="mb-2">O que você quer fazer?</h6>

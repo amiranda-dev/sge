@@ -30,6 +30,13 @@ const uint16_t MQTT_PORTA    = 1883;
 // "sge/biblioteca/ceti/alisson-7f3k/leitura"
 const char*    MQTT_TOPICO   = "sge/biblioteca/ceti/leitura";
 
+// DNS usado para achar o broker. Com 1, o leitor ignora o DNS do roteador e usa sempre o do
+// Google: filtros como o 1.1.1.3 (Cloudflare "familia") bloqueiam o broker.hivemq.com.
+// Se a rede so aceitar o DNS dela, coloque 0.
+#define USA_DNS_FIXO 1
+const IPAddress DNS_PRINCIPAL(8, 8, 8, 8);
+const IPAddress DNS_RESERVA(8, 8, 4, 4);
+
 // Ligue (1) ou desligue (0) cada peca opcional.
 #define USA_BOTAO   0   // 1 = so le depois de apertar o botao (como no TCC)
 #define USA_LEDS    0   // 1 = LED verde e vermelho
@@ -112,6 +119,12 @@ void conectarWifi() {
 
 void conectarMqtt() {
   if (WiFi.status() != WL_CONNECTED || mqtt.connected()) return;
+#if USA_DNS_FIXO
+  // Tem que ser aqui, com o Wi-Fi ja conectado: ao entrar na rede, o roteador troca o DNS pelo dele.
+  if (!WiFi.setDNS(DNS_PRINCIPAL, DNS_RESERVA)) Serial.println("Aviso: nao foi possivel definir o DNS.");
+#endif
+  Serial.print("DNS em uso: ");
+  Serial.println(WiFi.dnsIP());
   String id = "sge-esp32-" + String((uint32_t)ESP.getEfuseMac(), HEX);
   Serial.print("Conectando ao MQTT... ");
   // "Testamento" (Last Will): se o ESP32 cair (sem energia ou sem internet), o broker publica
